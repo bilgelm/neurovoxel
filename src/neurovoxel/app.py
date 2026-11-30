@@ -202,7 +202,10 @@ def main(
 
             render_table_input(autoload)
             valid_outputdir = (
-                render_outputdir_input(autoload)
+                render_outputdir_input(
+                    autoload,
+                    no_download_button=no_download_button,
+                )
                 if no_download_button
                 else False
             )

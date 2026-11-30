@@ -263,9 +263,9 @@ def render_analysis_param_input() -> None:
 
 def render_outputdir_input(
     autoload: bool = False,
-    optional: bool = False,
+    no_download_button: bool = False,
 ) -> bool:
-    """Get and validate an optional or required output directory path."""
+    """Get and validate output directory when direct saving is enabled."""
     outputdir_box = st.empty()
     outputdir = outputdir_box.text_input(
         "Output directory",
@@ -295,7 +295,7 @@ def render_outputdir_input(
                 valid_outputdir = True
             except OSError as e:
                 st.error(f"Could not create output directory: {e}")
-    elif not optional:
+    elif no_download_button:
         st.write("❗️ No output directory selected.")
 
     if autoload and valid_outputdir:

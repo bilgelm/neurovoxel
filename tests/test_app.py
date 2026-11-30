@@ -470,6 +470,7 @@ def test_main_success(  # noqa: PLR0913
     if no_download_button:
         helpers["render_outputdir_input"].assert_called_once_with(
             autoload,
+            no_download_button=True,
         )
     else:
         helpers["render_outputdir_input"].assert_not_called()
