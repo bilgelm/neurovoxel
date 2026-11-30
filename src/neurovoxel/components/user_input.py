@@ -263,7 +263,6 @@ def render_analysis_param_input() -> None:
 
 def render_outputdir_input(
     autoload: bool = False,
-    *,
     optional: bool = False,
 ) -> bool:
     """Get and validate an optional or required output directory path."""

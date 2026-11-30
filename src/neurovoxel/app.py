@@ -3,7 +3,6 @@
 # pyright: reportMissingTypeStubs=false
 
 import argparse
-import json
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -82,7 +81,7 @@ def _handle_query() -> tuple[str | None, object | None]:
 def _save_analysis_results(
     lhs: str,
     valid_outputdir: bool,
-    output_option: bool = False,
+    no_download_button: bool = False,
 ) -> None:
     """Render results and optionally save or package the completed analysis."""
     render_model_runner(lhs)
@@ -91,13 +90,13 @@ def _save_analysis_results(
     st.dataframe(summary_stats, width="content")  # pyright: ignore[reportUnknownMemberType]
     render_visualization(st.session_state.analysis["inference_terms"])
 
-    if output_option and not valid_outputdir:
+    if no_download_button and not valid_outputdir:
         return
 
     with TemporaryDirectory() as temporary_directory:
         outpath = (
             Path(st.session_state.get("paths", {}).get("outputdir"))
-            if output_option
+            if no_download_button
             else Path(temporary_directory)
         )
         analysis = st.session_state.analysis.copy()
@@ -126,7 +125,7 @@ def _save_analysis_results(
             atlasreader_output = None
 
         paths = st.session_state.paths.copy()
-        if not output_option:
+        if not no_download_button:
             paths.pop("outputdir", None)
         output_parameters = parameter_output(
             paths,
@@ -136,36 +135,19 @@ def _save_analysis_results(
             atlasreader_output,
         )
 
-        buffer = BytesIO()
-        if output_option:
-            save_parameters(outpath / "parameters.json", output_parameters)
-            st.session_state.tbl.to_csv(outpath / "tbl.csv", index=False)
-        else:
-            with ZipFile(buffer, mode="w") as archive:
-                archive.writestr(
-                    "parameters.json",
-                    json.dumps(output_parameters, indent=2),
-                )
-                archive.writestr(
-                    "tbl.csv",
-                    st.session_state.tbl.to_csv(index=False),
-                )
-                for filename in statistical_maps:
-                    archive.write(outpath / filename, arcname=filename)
-                if atlasreader_output_path is not None:
-                    for file_path in atlasreader_output_path.rglob("*"):
-                        if file_path.is_file():
-                            archive.write(
-                                file_path,
-                                arcname=(
-                                    Path("atlasreader_output")
-                                    / file_path.relative_to(
-                                        atlasreader_output_path
-                                    )
-                                ),
-                            )
+        save_parameters(outpath / "parameters.json", output_parameters)
+        st.session_state.tbl.to_csv(outpath / "tbl.csv", index=False)
 
-    if not output_option:
+        buffer = BytesIO()
+        if not no_download_button:
+            with ZipFile(buffer, mode="w") as archive:
+                for file_path in outpath.rglob("*"):
+                    if file_path.is_file():
+                        archive.write(
+                            file_path, arcname=file_path.relative_to(outpath)
+                        )
+
+    if not no_download_button:
         st.download_button(
             label="Download results",
             data=buffer.getvalue(),
@@ -178,7 +160,7 @@ def main(
     config_file: Path | None = None,
     autoload: bool = False,
     debug: bool = False,
-    output_option: bool = False,
+    no_download_button: bool = False,
 ) -> None:
     """Main entry point for the NeuroVoxel Streamlit app.
 
@@ -220,7 +202,9 @@ def main(
 
             render_table_input(autoload)
             valid_outputdir = (
-                render_outputdir_input(autoload) if output_option else False
+                render_outputdir_input(autoload)
+                if no_download_button
+                else False
             )
         with col2:
             render_template_input("Brain template image", "template", autoload)
@@ -243,14 +227,14 @@ def main(
     run_btn = st.button(
         "Run analysis",
         disabled=not (
-            lhs and valid_mask and (not output_option or valid_outputdir)
+            lhs and valid_mask and (not no_download_button or valid_outputdir)
         ),
     )
     if run_btn and lhs and rhs is not None:
         _save_analysis_results(
             lhs,
             valid_outputdir=valid_outputdir,
-            output_option=output_option,
+            no_download_button=no_download_button,
         )
 
         if valid_outputdir:
@@ -324,9 +308,9 @@ def _parse_args() -> argparse.Namespace:
         help="Enable debug mode",
     )
     parser.add_argument(
-        "--output-option",
+        "--no-download-button",
         action="store_true",
-        help="Enable output option",
+        help="Disable download button and automatically save to user-specified output directory",  # noqa: E501
     )
     return parser.parse_args()
 
@@ -337,5 +321,5 @@ if __name__ == "__main__":
         config_file=args.config_file,
         autoload=args.autoload,
         debug=args.debug,
-        output_option=args.output_option,
+        no_download_button=args.no_download_button,
     )

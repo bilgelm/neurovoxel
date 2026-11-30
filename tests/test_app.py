@@ -166,7 +166,7 @@ def test_handle_query(
 
 
 @pytest.mark.parametrize(
-    ("valid_outputdir", "verify_space", "output_option"),
+    ("valid_outputdir", "verify_space", "no_download_button"),
     [
         (False, False, False),
         (False, True, False),
@@ -174,12 +174,12 @@ def test_handle_query(
         (True, True, True),
     ],
 )
-def test_save_analysis_results(  # noqa: C901, PLR0912, PLR0915
+def test_save_analysis_results(  # noqa: C901, PLR0915
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     valid_outputdir: bool,
     verify_space: bool,
-    output_option: bool,
+    no_download_button: bool,
 ) -> None:
     """Verify ZIP download by default and direct saving in output mode.
 
@@ -227,7 +227,17 @@ def test_save_analysis_results(  # noqa: C901, PLR0912, PLR0915
     mocked_parameter_output: Mock = Mock(
         return_value={"test": "value"},
     )
-    mocked_save_parameters: Mock = Mock()
+
+    def save_parameters(filename: Path, data: object) -> None:  # noqa: ARG001
+        filename.write_text("parameters", encoding="utf-8")
+
+    mocked_save_parameters: Mock = Mock(side_effect=save_parameters)
+
+    def save_csv(filename: Path, *, index: bool) -> str:  # noqa: ARG001
+        filename.write_text("column\nvalue\n", encoding="utf-8")
+        return "column\nvalue\n"
+
+    state.tbl.to_csv.side_effect = save_csv
 
     def create_atlas_output(
         statistical_map: Path,  # noqa: ARG001
@@ -254,7 +264,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0912, PLR0915
     mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
         lhs,
         valid_outputdir,
-        output_option,
+        no_download_button,
     )
 
     # Results are always rendered.
@@ -279,18 +289,18 @@ def test_save_analysis_results(  # noqa: C901, PLR0912, PLR0915
             sentinel.masker,
             lhs,
         )
-        state.tbl.to_csv.assert_has_calls(
-            [call(tmp_path / "tbl.csv", index=False)]
-        )
     else:
         assert mocked_save_maps.call_args.args[0] != tmp_path
-        state.tbl.to_csv.assert_called_once_with(index=False)
+    state.tbl.to_csv.assert_called_once_with(
+        output_path / "tbl.csv",
+        index=False,
+    )
 
     expected_atlas_output: list[str] | None = None
 
     if verify_space:
         atlas_output_path: Path = output_path / "atlasreader_output"
-        if output_option:
+        if no_download_button:
             assert atlas_output_path.is_dir()
         mocked_create_output.assert_called_once_with(
             output_path / "statistic.nii.gz",
@@ -303,7 +313,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0912, PLR0915
         assert not (output_path / "atlasreader_output").exists()
 
     expected_paths = paths.copy()
-    if not output_option:
+    if not no_download_button:
         expected_paths.pop("outputdir")
     mocked_parameter_output.assert_called_once_with(
         expected_paths,
@@ -312,15 +322,12 @@ def test_save_analysis_results(  # noqa: C901, PLR0912, PLR0915
         "tbl.csv",
         expected_atlas_output,
     )
-    if output_option:
-        mocked_save_parameters.assert_called_once_with(
-            tmp_path / "parameters.json",
-            {"test": "value"},
-        )
-    else:
-        mocked_save_parameters.assert_not_called()
+    mocked_save_parameters.assert_called_once_with(
+        output_path / "parameters.json",
+        {"test": "value"},
+    )
 
-    if output_option:
+    if no_download_button:
         mocked_st.download_button.assert_not_called()
     else:
         download_args = mocked_st.download_button.call_args.kwargs
@@ -402,14 +409,14 @@ def app_mocks(
 @pytest.mark.parametrize("autoload", [False, True])
 @pytest.mark.parametrize("use_config", [False, True])
 @pytest.mark.parametrize("debug", [False, True])
-@pytest.mark.parametrize("output_option", [False, True])
+@pytest.mark.parametrize("no_download_button", [False, True])
 def test_main_success(  # noqa: PLR0913
     app_mocks: tuple[MagicMock, dict[str, Mock]],
     tmp_path: Path,
     autoload: bool,
     use_config: bool,
     debug: bool,
-    output_option: bool,
+    no_download_button: bool,
 ) -> None:
     """Verify configuration, UI rendering, loading,.
 
@@ -438,7 +445,7 @@ def test_main_success(  # noqa: PLR0913
         config_file=config_file,
         autoload=autoload,
         debug=debug,
-        output_option=output_option,
+        no_download_button=no_download_button,
     )
 
     mocked_st.set_page_config.assert_called_once_with(
@@ -460,7 +467,7 @@ def test_main_success(  # noqa: PLR0913
     helpers["render_bids_input"].assert_called_once_with(autoload)
     helpers["_load_dataset"].assert_called_once_with()
     helpers["render_table_input"].assert_called_once_with(autoload)
-    if output_option:
+    if no_download_button:
         helpers["render_outputdir_input"].assert_called_once_with(
             autoload,
         )
@@ -485,8 +492,8 @@ def test_main_success(  # noqa: PLR0913
 
     helpers["_save_analysis_results"].assert_called_once_with(
         "subject",
-        valid_outputdir=output_option,
-        output_option=output_option,
+        valid_outputdir=no_download_button,
+        no_download_button=no_download_button,
     )
     helpers["render_footer"].assert_called_once_with()
 
