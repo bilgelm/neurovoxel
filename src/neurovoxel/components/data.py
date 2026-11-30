@@ -31,4 +31,25 @@ def render_entity_table(entity_df: DataFrame) -> DataFrame:
             "Please fix duplicates by editing the names in the names column."
         )
 
+    if "name" in edited_df and (
+        edited_df["name"]
+        .astype("string")
+        .str.contains("_", regex=False, na=False)
+        .any()
+    ):
+        invalid_names = edited_df.loc[
+            edited_df["name"]
+            .astype("string")
+            .str.contains(
+                "_",
+                regex=False,
+                na=False,
+            ),
+            "name",
+        ].tolist()
+        st.error(
+            "Names cannot contain underscores. Please rename: "
+            + ", ".join(str(name) for name in invalid_names)
+        )
+
     return edited_df

@@ -98,6 +98,20 @@ def test_duplicate_names_show_error(fake_st: SimpleNamespace) -> None:
     assert result["name"].tolist() == ["x", "x"]
 
 
+def test_names_with_underscores_show_error(fake_st: SimpleNamespace) -> None:
+    """Report names containing underscores and preserve the edited table."""
+    df = pd.DataFrame(
+        {"entity": ["sub", "ses"], "name": ["subject_01", "session01"]}
+    )
+
+    result = mod.render_entity_table(df)
+
+    assert fake_st.errors == [
+        "Names cannot contain underscores. Please rename: subject_01"
+    ]
+    pd.testing.assert_frame_equal(result, df)
+
+
 def test_returns_edited_df_not_input(fake_st: SimpleNamespace) -> None:
     """Verify that the edited dataframe is returned instead of the original."""
     df = pd.DataFrame({"entity": ["sub"], "name": ["a"]})
