@@ -187,13 +187,17 @@ def save_all_maps(
             for idx in range(result[stat].shape[0]):
                 testedvar = sub(r"[^\w]", "", testedvars[idx])
                 stt = stat.replace("_", "")
+                variable_outputdir = outputdir / testedvar
+                variable_outputdir.mkdir(parents=True, exist_ok=True)
 
                 filename = (
-                    outputdir
+                    variable_outputdir
                     / f"{imgvar}_contrast-{testedvar}_stat-{stt}_map.nii.gz"
                 )
 
                 save_stat_map(filename, result, masker, idx, stat)
-                statistical_maps.append(filename.name)
+                statistical_maps.append(
+                    filename.relative_to(outputdir).as_posix()
+                )
 
     return statistical_maps
