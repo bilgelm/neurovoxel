@@ -121,9 +121,28 @@ def nanslice_overlay(  # noqa: PLR0913
 
     idx = result["tested_var_names"].index(term)
     beta_img = unmask(result["beta"][idx, :], masker, 0)
+    return dual_coded_viz(
+        beta_img=beta_img,
+        neg_log_p=unmask(result[p_var][idx, :], masker, 0),  # pyright: ignore[reportTypedDictNotRequiredAccess]
+        bg_img=bg_img,
+        p_thresh=p_thresh,
+        cmap=cmap,
+        title=title,
+    )
+
+
+def dual_coded_viz(  # noqa: PLR0913
+    beta_img: Nifti1Image,
+    neg_log_p: Nifti1Image,
+    bg_img: Nifti1Image,
+    p_thresh: float = 0.05,
+    cmap: str = "RdYlBu_r",
+    title: str = "Beta overlay",
+) -> None:
+    """Dual-coded visualization."""
     alpha_img = math_img(
         "1 - np.power(10, -img)",
-        img=unmask(result[p_var][idx, :], masker, 0),  # pyright: ignore[reportTypedDictNotRequiredAccess]
+        img=neg_log_p,
     )
     contour_level = 1 - p_thresh
 
@@ -135,7 +154,8 @@ def nanslice_overlay(  # noqa: PLR0913
     )
 
     climp = (2, 98)
-    abs_clim = np.max(np.abs(np.nanpercentile(result["beta"][idx, :], climp)))
+    beta_data = beta_img.get_fdata()
+    abs_clim = float(np.max(np.abs(np.nanpercentile(beta_data, climp))))
     clim = (-abs_clim, abs_clim)
 
     beta_layer = Layer(
@@ -147,7 +167,6 @@ def nanslice_overlay(  # noqa: PLR0913
         alpha_label="1 - p",
         label="Regression coefficient",
     )
-
     # Plot with nanslice
     return slices(
         [base_layer, beta_layer],

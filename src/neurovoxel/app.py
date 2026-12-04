@@ -83,12 +83,8 @@ def _save_analysis_results(
     valid_outputdir: bool,
     no_download_button: bool = False,
 ) -> None:
-    """Render results and optionally save or package the completed analysis."""
+    """Run the analysis and optionally save or package its outputs."""
     render_model_runner(lhs)
-    st.subheader("Results")
-    summary_stats = st.session_state.tbl.describe()
-    st.dataframe(summary_stats, width="content")  # pyright: ignore[reportUnknownMemberType]
-    render_visualization(st.session_state.analysis["inference_terms"])
 
     if no_download_button and not valid_outputdir:
         return
@@ -148,15 +144,27 @@ def _save_analysis_results(
                         )
 
     if not no_download_button:
+        st.session_state.download_data = buffer.getvalue()
+
+
+def _render_analysis_results(no_download_button: bool = False) -> None:
+    """Render completed results from session state on every app rerun."""
+    st.subheader("Results")
+    summary_stats = st.session_state.results_tbl.describe()
+    st.dataframe(summary_stats, width="content")  # pyright: ignore[reportUnknownMemberType]
+    render_visualization(st.session_state.analysis["inference_terms"])
+
+    download_data = st.session_state.get("download_data")
+    if not no_download_button and download_data is not None:
         st.download_button(
             label="Download results",
-            data=buffer.getvalue(),
+            data=download_data,
             file_name="neurovoxel_results.zip",
             mime="application/zip",
         )
 
 
-def main(
+def main(  # noqa: C901
     config_file: Path | None = None,
     autoload: bool = False,
     debug: bool = False,
@@ -239,6 +247,7 @@ def main(
             valid_outputdir=valid_outputdir,
             no_download_button=no_download_button,
         )
+        st.session_state.analysis_complete = True
 
         if valid_outputdir:
 
@@ -279,6 +288,9 @@ def main(
                         / "ols_results.pdf"
                     ),
                 )
+
+    if st.session_state.get("analysis_complete") is True:
+        _render_analysis_results(no_download_button=no_download_button)
 
     render_footer()
     if debug:

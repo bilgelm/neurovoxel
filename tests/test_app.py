@@ -203,6 +203,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
     state.analysis = analysis.copy()
     state.result = sentinel.result
     state.masker = sentinel.masker
+    state.results_tbl = state.tbl
     state.space_verification_input = verify_space
     state.tbl.describe.return_value = sentinel.summary_stats
     state.tbl.to_csv.return_value = "column\nvalue\n"
@@ -267,15 +268,11 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
         no_download_button,
     )
 
-    # Results are always rendered.
     mocked_runner.assert_called_once_with(lhs)
-    mocked_st.subheader.assert_called_once_with("Results")
-    state.tbl.describe.assert_called_once_with()
-    mocked_st.dataframe.assert_called_once_with(
-        sentinel.summary_stats,
-        width="content",
-    )
-    mocked_visualization.assert_called_once_with(["term_a"])
+    mocked_st.subheader.assert_not_called()
+    state.tbl.describe.assert_not_called()
+    mocked_st.dataframe.assert_not_called()
+    mocked_visualization.assert_not_called()
 
     # Removing inference terms from the saved copy must not alter state.
     assert state.analysis == analysis
@@ -291,7 +288,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
         )
     else:
         assert mocked_save_maps.call_args.args[0] != tmp_path
-    state.tbl.to_csv.assert_called_once_with(
+    state.results_tbl.to_csv.assert_called_once_with(
         output_path / "tbl.csv",
         index=False,
     )
@@ -330,8 +327,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
     if no_download_button:
         mocked_st.download_button.assert_not_called()
     else:
-        download_args = mocked_st.download_button.call_args.kwargs
-        with ZipFile(BytesIO(download_args["data"])) as archive:
+        with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
             assert "parameters.json" in archive_names
             assert "tbl.csv" in archive_names
@@ -347,6 +343,36 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
                     name.startswith("atlasreader_output/")
                     for name in archive_names
                 )
+
+
+def test_render_analysis_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Render persisted result views and provide the cached ZIP download."""
+    mocked_st: MagicMock = MagicMock()
+    mocked_st.session_state.analysis = {"inference_terms": ["term_a"]}
+    mocked_st.session_state.get.return_value = b"cached zip"
+    mocked_st.session_state.results_tbl.describe.return_value = (
+        sentinel.summary_stats
+    )
+    mocked_visualization: Mock = Mock()
+
+    monkeypatch.setattr(mod, "st", mocked_st)
+    monkeypatch.setattr(mod, "render_visualization", mocked_visualization)
+
+    mod._render_analysis_results()  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+
+    mocked_st.subheader.assert_called_once_with("Results")
+    mocked_st.session_state.results_tbl.describe.assert_called_once_with()
+    mocked_st.dataframe.assert_called_once_with(
+        sentinel.summary_stats,
+        width="content",
+    )
+    mocked_visualization.assert_called_once_with(["term_a"])
+    mocked_st.download_button.assert_called_once_with(
+        label="Download results",
+        data=b"cached zip",
+        file_name="neurovoxel_results.zip",
+        mime="application/zip",
+    )
 
 
 # Test for main function
@@ -365,6 +391,21 @@ def app_mocks(
     state.analysis = {}
     state.entity_df = sentinel.entity_df
     state.__contains__.return_value = True
+
+    def get_state_value(
+        key: str,
+        default: object | None = None,
+    ) -> object | None:
+        """Emulate dictionary-style lookup on mocked session state."""
+        if key == "paths":
+            return state.paths
+        if key == "analysis":
+            return state.analysis
+        if key == "analysis_complete":
+            return getattr(state, "analysis_complete", default)
+        return default
+
+    state.get.side_effect = get_state_value
 
     def click_enabled_button(
         label: str,  # noqa: ARG001
@@ -388,6 +429,7 @@ def app_mocks(
         "render_entity_table",
         "_handle_query",
         "_save_analysis_results",
+        "_render_analysis_results",
         "render_footer",
         "generate_ols_results_pdf",
     )
@@ -494,6 +536,9 @@ def test_main_success(  # noqa: PLR0913
     helpers["_save_analysis_results"].assert_called_once_with(
         "subject",
         valid_outputdir=no_download_button,
+        no_download_button=no_download_button,
+    )
+    helpers["_render_analysis_results"].assert_called_once_with(
         no_download_button=no_download_button,
     )
     helpers["render_footer"].assert_called_once_with()
