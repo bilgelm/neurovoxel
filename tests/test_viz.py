@@ -416,14 +416,16 @@ def test_save_all_maps(
     )
 
     expected_names: list[str] = [
-        "brain_contrast-ageyears_stat-t_map.nii.gz",
-        "brain_contrast-groupTpatient_stat-t_map.nii.gz",
-        "brain_contrast-ageyears_stat-logpmaxt_map.nii.gz",
-        "brain_contrast-groupTpatient_stat-logpmaxt_map.nii.gz",
+        "ageyears/brain_contrast-ageyears_stat-t_map.nii.gz",
+        "groupTpatient/brain_contrast-groupTpatient_stat-t_map.nii.gz",
+        "ageyears/brain_contrast-ageyears_stat-logpmaxt_map.nii.gz",
+        "groupTpatient/brain_contrast-groupTpatient_stat-logpmaxt_map.nii.gz",
     ]
 
     assert outputdir.is_dir()
     assert filenames == expected_names
+    assert (outputdir / "ageyears").is_dir()
+    assert (outputdir / "groupTpatient").is_dir()
     assert save_mock.call_args_list == [
         call(outputdir / expected_names[0], result, masker, 0, "t"),
         call(outputdir / expected_names[1], result, masker, 1, "t"),
