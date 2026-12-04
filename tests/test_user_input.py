@@ -546,10 +546,21 @@ def test_outputdir_not_given(mocked_st: Mock) -> None:
     mocked_st.session_state.paths.pop("outputdir", None)
     mocked_st.empty.return_value.text_input.return_value = ""
 
-    result = mod.render_outputdir_input()
+    result = mod.render_outputdir_input(no_download_button=True)
 
     assert result is False
     mocked_st.write.assert_called_once_with("❗️ No output directory selected.")
+    mocked_st.error.assert_not_called()
+
+
+def test_download_mode_allows_missing_outputdir(mocked_st: Mock) -> None:
+    """Allow a missing output path when a ZIP download will be provided."""
+    mocked_st.empty.return_value.text_input.return_value = ""
+
+    result = mod.render_outputdir_input(no_download_button=False)
+
+    assert result is False
+    mocked_st.write.assert_not_called()
     mocked_st.error.assert_not_called()
 
 

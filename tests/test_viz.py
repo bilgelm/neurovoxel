@@ -236,10 +236,13 @@ def test_nanslice_overlay(monkeypatch: pytest.MonkeyPatch) -> None:
         "MultiNiftiMasker", Mock(spec="nilearn.maskers.MultiNiftiMasker")
     )
 
-    images: list[Nifti1Image] = [
-        Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4)) for _ in range(4)
-    ]
-    bg_img, beta_img, logp_img, alpha_img = images
+    bg_img = Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4))
+    beta_img = Nifti1Image(
+        np.array([[[-5.0, 0.0, 5.0]]]),
+        affine=np.eye(4),
+    )
+    logp_img = Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4))
+    alpha_img = Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4))
 
     base_layer: Mock = Mock()
     beta_layer: Mock = Mock()

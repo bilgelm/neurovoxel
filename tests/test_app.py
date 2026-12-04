@@ -1,8 +1,10 @@
 """Test streamlit app."""
 
 import sys
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, call, sentinel
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
@@ -164,23 +166,25 @@ def test_handle_query(
 
 
 @pytest.mark.parametrize(
-    ("valid_outputdir", "verify_space"),
+    ("valid_outputdir", "verify_space", "no_download_button"),
     [
-        (False, False),
-        (True, False),
-        (True, True),
+        (False, False, False),
+        (False, True, False),
+        (True, False, True),
+        (True, True, True),
     ],
 )
-def test_save_analysis_results(  # noqa: PLR0915
+def test_save_analysis_results(  # noqa: C901, PLR0915
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     valid_outputdir: bool,
     verify_space: bool,
+    no_download_button: bool,
 ) -> None:
-    """Verify results rendering and optional saving.
+    """Verify ZIP download by default and direct saving in output mode.
 
-    A valid output directory enables saving maps, the table, and parameters.
-    Space verification additionally generates and records atlas output.
+    Output mode saves files to the selected directory without a download.
+    Default mode packages all generated files for download.
     Saving must preserve inference terms in the original session state.
     """
     lhs: str = "subject"
@@ -199,16 +203,42 @@ def test_save_analysis_results(  # noqa: PLR0915
     state.analysis = analysis.copy()
     state.result = sentinel.result
     state.masker = sentinel.masker
+    state.results_tbl = state.tbl
     state.space_verification_input = verify_space
     state.tbl.describe.return_value = sentinel.summary_stats
+    state.tbl.to_csv.return_value = "column\nvalue\n"
+    for filename in statistical_maps:
+        (tmp_path / filename).write_text("map data", encoding="utf-8")
 
     mocked_runner: Mock = Mock()
     mocked_visualization: Mock = Mock()
-    mocked_save_maps: Mock = Mock(return_value=statistical_maps)
+
+    def save_maps(
+        outputdir: Path,
+        result: object,  # noqa: ARG001
+        masker: object,  # noqa: ARG001
+        imgvar: str,  # noqa: ARG001
+    ) -> list[str]:
+        """Create mock map files in whichever output directory is used."""
+        for filename in statistical_maps:
+            (outputdir / filename).write_text("map data", encoding="utf-8")
+        return statistical_maps
+
+    mocked_save_maps: Mock = Mock(side_effect=save_maps)
     mocked_parameter_output: Mock = Mock(
-        return_value=sentinel.output_parameters,
+        return_value={"test": "value"},
     )
-    mocked_save_parameters: Mock = Mock()
+
+    def save_parameters(filename: Path, data: object) -> None:  # noqa: ARG001
+        filename.write_text("parameters", encoding="utf-8")
+
+    mocked_save_parameters: Mock = Mock(side_effect=save_parameters)
+
+    def save_csv(filename: Path, *, index: bool) -> str:  # noqa: ARG001
+        filename.write_text("column\nvalue\n", encoding="utf-8")
+        return "column\nvalue\n"
+
+    state.tbl.to_csv.side_effect = save_csv
 
     def create_atlas_output(
         statistical_map: Path,  # noqa: ARG001
@@ -232,65 +262,116 @@ def test_save_analysis_results(  # noqa: PLR0915
     monkeypatch.setattr(mod, "parameter_output", mocked_parameter_output)
     monkeypatch.setattr(mod, "save_parameters", mocked_save_parameters)
 
-    mod._save_analysis_results(lhs, valid_outputdir)  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
-
-    # Results are always rendered.
-    mocked_runner.assert_called_once_with(lhs)
-    mocked_st.subheader.assert_called_once_with("Results")
-    state.tbl.describe.assert_called_once_with()
-    mocked_st.dataframe.assert_called_once_with(
-        sentinel.summary_stats,
-        width="content",
+    mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+        lhs,
+        valid_outputdir,
+        no_download_button,
     )
-    mocked_visualization.assert_called_once_with(["term_a"])
+
+    mocked_runner.assert_called_once_with(lhs)
+    mocked_st.subheader.assert_not_called()
+    state.tbl.describe.assert_not_called()
+    mocked_st.dataframe.assert_not_called()
+    mocked_visualization.assert_not_called()
 
     # Removing inference terms from the saved copy must not alter state.
     assert state.analysis == analysis
 
-    if not valid_outputdir:
-        mocked_save_maps.assert_not_called()
-        mocked_create_output.assert_not_called()
-        state.tbl.to_csv.assert_not_called()
-        mocked_parameter_output.assert_not_called()
-        mocked_save_parameters.assert_not_called()
-        return
-
-    mocked_save_maps.assert_called_once_with(
-        tmp_path,
-        sentinel.result,
-        sentinel.masker,
-        lhs,
-    )
-    state.tbl.to_csv.assert_called_once_with(
-        tmp_path / "tbl.csv",
+    mocked_save_maps.assert_called_once()
+    output_path = mocked_save_maps.call_args.args[0]
+    if valid_outputdir:
+        mocked_save_maps.assert_called_once_with(
+            tmp_path,
+            sentinel.result,
+            sentinel.masker,
+            lhs,
+        )
+    else:
+        assert mocked_save_maps.call_args.args[0] != tmp_path
+    state.results_tbl.to_csv.assert_called_once_with(
+        output_path / "tbl.csv",
         index=False,
     )
 
     expected_atlas_output: list[str] | None = None
 
     if verify_space:
-        atlas_output_path: Path = tmp_path / "atlasreader_output"
-        assert atlas_output_path.is_dir()
+        atlas_output_path: Path = output_path / "atlasreader_output"
+        if no_download_button:
+            assert atlas_output_path.is_dir()
         mocked_create_output.assert_called_once_with(
-            tmp_path / "statistic.nii.gz",
+            output_path / "statistic.nii.gz",
             cluster_extent=10,
             outdir=atlas_output_path,
         )
         expected_atlas_output = ["clusters.csv"]
     else:
         mocked_create_output.assert_not_called()
-        assert not (tmp_path / "atlasreader_output").exists()
+        assert not (output_path / "atlasreader_output").exists()
 
+    expected_paths = paths.copy()
+    if not no_download_button:
+        expected_paths.pop("outputdir")
     mocked_parameter_output.assert_called_once_with(
-        paths,
+        expected_paths,
         {"query": "test query", "cluster_size": 10},
         statistical_maps,
         "tbl.csv",
         expected_atlas_output,
     )
     mocked_save_parameters.assert_called_once_with(
-        tmp_path / "parameters.json",
-        sentinel.output_parameters,
+        output_path / "parameters.json",
+        {"test": "value"},
+    )
+
+    if no_download_button:
+        mocked_st.download_button.assert_not_called()
+    else:
+        with ZipFile(BytesIO(state.download_data)) as archive:
+            archive_names = archive.namelist()
+            assert "parameters.json" in archive_names
+            assert "tbl.csv" in archive_names
+            assert statistical_maps[0] in archive_names
+            assert statistical_maps[1] in archive_names
+            if verify_space:
+                assert "atlasreader_output/clusters.csv" in archive_names
+                assert archive.read("atlasreader_output/clusters.csv") == (
+                    b"cluster,label\n1,example\n"
+                )
+            else:
+                assert not any(
+                    name.startswith("atlasreader_output/")
+                    for name in archive_names
+                )
+
+
+def test_render_analysis_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Render persisted result views and provide the cached ZIP download."""
+    mocked_st: MagicMock = MagicMock()
+    mocked_st.session_state.analysis = {"inference_terms": ["term_a"]}
+    mocked_st.session_state.get.return_value = b"cached zip"
+    mocked_st.session_state.results_tbl.describe.return_value = (
+        sentinel.summary_stats
+    )
+    mocked_visualization: Mock = Mock()
+
+    monkeypatch.setattr(mod, "st", mocked_st)
+    monkeypatch.setattr(mod, "render_visualization", mocked_visualization)
+
+    mod._render_analysis_results()  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+
+    mocked_st.subheader.assert_called_once_with("Results")
+    mocked_st.session_state.results_tbl.describe.assert_called_once_with()
+    mocked_st.dataframe.assert_called_once_with(
+        sentinel.summary_stats,
+        width="content",
+    )
+    mocked_visualization.assert_called_once_with(["term_a"])
+    mocked_st.download_button.assert_called_once_with(
+        label="Download results",
+        data=b"cached zip",
+        file_name="neurovoxel_results.zip",
+        mime="application/zip",
     )
 
 
@@ -310,6 +391,21 @@ def app_mocks(
     state.analysis = {}
     state.entity_df = sentinel.entity_df
     state.__contains__.return_value = True
+
+    def get_state_value(
+        key: str,
+        default: object | None = None,
+    ) -> object | None:
+        """Emulate dictionary-style lookup on mocked session state."""
+        if key == "paths":
+            return state.paths
+        if key == "analysis":
+            return state.analysis
+        if key == "analysis_complete":
+            return getattr(state, "analysis_complete", default)
+        return default
+
+    state.get.side_effect = get_state_value
 
     def click_enabled_button(
         label: str,  # noqa: ARG001
@@ -333,6 +429,7 @@ def app_mocks(
         "render_entity_table",
         "_handle_query",
         "_save_analysis_results",
+        "_render_analysis_results",
         "render_footer",
         "generate_ols_results_pdf",
     )
@@ -354,12 +451,14 @@ def app_mocks(
 @pytest.mark.parametrize("autoload", [False, True])
 @pytest.mark.parametrize("use_config", [False, True])
 @pytest.mark.parametrize("debug", [False, True])
-def test_main_success(
+@pytest.mark.parametrize("no_download_button", [False, True])
+def test_main_success(  # noqa: PLR0913
     app_mocks: tuple[MagicMock, dict[str, Mock]],
     tmp_path: Path,
     autoload: bool,
     use_config: bool,
     debug: bool,
+    no_download_button: bool,
 ) -> None:
     """Verify configuration, UI rendering, loading,.
 
@@ -388,6 +487,7 @@ def test_main_success(
         config_file=config_file,
         autoload=autoload,
         debug=debug,
+        no_download_button=no_download_button,
     )
 
     mocked_st.set_page_config.assert_called_once_with(
@@ -409,7 +509,13 @@ def test_main_success(
     helpers["render_bids_input"].assert_called_once_with(autoload)
     helpers["_load_dataset"].assert_called_once_with()
     helpers["render_table_input"].assert_called_once_with(autoload)
-    helpers["render_outputdir_input"].assert_called_once_with(autoload)
+    if no_download_button:
+        helpers["render_outputdir_input"].assert_called_once_with(
+            autoload,
+            no_download_button=True,
+        )
+    else:
+        helpers["render_outputdir_input"].assert_not_called()
     helpers["render_template_input"].assert_has_calls(
         [
             call("Brain template image", "template", autoload),
@@ -429,7 +535,11 @@ def test_main_success(
 
     helpers["_save_analysis_results"].assert_called_once_with(
         "subject",
-        valid_outputdir=True,
+        valid_outputdir=no_download_button,
+        no_download_button=no_download_button,
+    )
+    helpers["_render_analysis_results"].assert_called_once_with(
+        no_download_button=no_download_button,
     )
     helpers["render_footer"].assert_called_once_with()
 

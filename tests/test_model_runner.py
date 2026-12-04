@@ -130,7 +130,8 @@ def test_render_model_runner(
     # Save the analysis outputs into session state.
     assert state.masker is sentinel.masker
     assert state.result is sentinel.result
-    assert state.tbl is output_tbl
+    assert state.tbl is input_tbl
+    assert state.results_tbl is output_tbl
     assert returned is None
 
     spinner.assert_called_once_with("Running analysis...")

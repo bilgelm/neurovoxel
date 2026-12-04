@@ -10,8 +10,19 @@ import click
 @click.option("--config-file", help="NeuroVoxel configuration file.")
 @click.option("--autoload", is_flag=True, help="Autoload paths")
 @click.option("--debug", is_flag=True, help="Enable debug mode")
+@click.option(
+    "--no-download-button",
+    is_flag=True,
+    help=(
+        "Disable download button and automatically save to user-specified "
+        "output directory"
+    ),
+)
 def run_app(
-    config_file: str | None = None, autoload: bool = False, debug: bool = False
+    config_file: str | None = None,
+    autoload: bool = False,
+    debug: bool = False,
+    no_download_button: bool | None = None,
 ) -> None:
     """Start the NeuroVoxel streamlit app."""
     streamlit_app_path = "src/neurovoxel/app.py"
@@ -25,7 +36,7 @@ def run_app(
         "none",
     ]
     # if there are any options specified, need to first insert "--"
-    if config_file or autoload or debug:
+    if config_file or autoload or debug or no_download_button:
         cmd = [*cmd, "--"]
         if config_file:
             cmd = [*cmd, "--config-file", config_file]
@@ -33,6 +44,8 @@ def run_app(
             cmd = [*cmd, "--autoload"]
         if debug:
             cmd = [*cmd, "--debug"]
+        if no_download_button:
+            cmd = [*cmd, "--no-download-button"]
     subprocess.run(cmd, check=False)  # noqa: S603
 
 
