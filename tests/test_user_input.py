@@ -195,6 +195,10 @@ def test_render_table_input_valid(
     assert result is True
     assert mocked_st.session_state.paths["tabular"] == str(table_path)
     pd.testing.assert_frame_equal(
+        mocked_st.session_state.source_tbl,
+        expected_table,
+    )
+    pd.testing.assert_frame_equal(
         mocked_st.session_state.tbl,
         expected_table,
     )

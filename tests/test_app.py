@@ -129,6 +129,7 @@ def test_handle_query(
     state.__contains__.return_value = has_entity_df
     state.entity_df["name"].tolist.return_value = ["subject", "session"]
     state.tbl = sentinel.table
+    state.source_tbl = sentinel.source_table
 
     mocked_parse_query: Mock = Mock(
         return_value=("subject", sentinel.rhs),
@@ -152,7 +153,7 @@ def test_handle_query(
         mocked_parse_query.assert_called_once_with(
             query,
             ["subject", "session"],
-            sentinel.table,
+            sentinel.source_table,
         )
         mocked_render.assert_called_once_with(sentinel.rhs)
         assert result == ("subject", sentinel.rhs)

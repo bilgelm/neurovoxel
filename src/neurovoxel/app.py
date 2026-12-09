@@ -72,7 +72,7 @@ def _handle_query() -> tuple[str | None, object | None]:
             lhs, rhs = parse_query(
                 st.session_state.analysis["query"],
                 st.session_state.entity_df["name"].tolist(),
-                st.session_state.tbl,
+                st.session_state.source_tbl,
             )
             render_inference_choices(rhs)
     return lhs, rhs
@@ -132,7 +132,7 @@ def _save_analysis_results(
         )
 
         save_parameters(outpath / "parameters.json", output_parameters)
-        st.session_state.tbl.to_csv(outpath / "tbl.csv", index=False)
+        st.session_state.results_tbl.to_csv(outpath / "tbl.csv", index=False)
 
         buffer = BytesIO()
         if not no_download_button:
