@@ -7,6 +7,7 @@ from re import sub
 from typing import Any, Literal, cast, get_args
 
 import numpy as np
+from matplotlib.figure import Figure
 from nanslice import Layer
 from nanslice.jupyter import slices
 from nibabel.loadsave import (
@@ -109,7 +110,7 @@ def nanslice_overlay(  # noqa: PLR0913
     p_thresh: float = 0.05,
     cmap: str = "RdYlBu_r",
     title: str = "Beta overlay",
-) -> None:
+) -> Figure:
     """Dual-coded visualization.
 
     Visualize beta coefficients as overlay, alpha controlled by t-statistics,
@@ -185,14 +186,14 @@ def save_all_maps(
     for stat in STAT_OPTIONS + P_OPTIONS:
         if stat in result:
             for idx in range(result[stat].shape[0]):
-                testedvar = sub(r"[^\w]", "", testedvars[idx])
+                testedvar = sub(r"[^\w]|_", "", testedvars[idx])
                 stt = stat.replace("_", "")
                 variable_outputdir = outputdir / testedvar
                 variable_outputdir.mkdir(parents=True, exist_ok=True)
-
+                new_imgvar = sub(r"_", "", imgvar)
                 filename = (
                     variable_outputdir
-                    / f"{imgvar}_contrast-{testedvar}_stat-{stt}_map.nii.gz"
+                    / f"{new_imgvar}_contrast-{testedvar}_stat-{stt}_map.nii.gz"
                 )
 
                 save_stat_map(filename, result, masker, idx, stat)
