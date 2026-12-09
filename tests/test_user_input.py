@@ -198,10 +198,6 @@ def test_render_table_input_valid(
         mocked_st.session_state.source_tbl,
         expected_table,
     )
-    pd.testing.assert_frame_equal(
-        mocked_st.session_state.tbl,
-        expected_table,
-    )
     mocked_st.error.assert_not_called()
 
 

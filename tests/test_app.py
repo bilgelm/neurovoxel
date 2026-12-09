@@ -128,7 +128,6 @@ def test_handle_query(
     state.get.return_value = state.analysis
     state.__contains__.return_value = has_entity_df
     state.entity_df["name"].tolist.return_value = ["subject", "session"]
-    state.tbl = sentinel.table
     state.source_tbl = sentinel.source_table
 
     mocked_parse_query: Mock = Mock(
@@ -204,10 +203,10 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
     state.analysis = analysis.copy()
     state.result = sentinel.result
     state.masker = sentinel.masker
-    state.results_tbl = state.tbl
+    state.results_tbl = MagicMock()
+    state.results_tbl.describe.return_value = sentinel.summary_stats
+    state.results_tbl.to_csv.return_value = "column\nvalue\n"
     state.space_verification_input = verify_space
-    state.tbl.describe.return_value = sentinel.summary_stats
-    state.tbl.to_csv.return_value = "column\nvalue\n"
     for filename in statistical_maps:
         (tmp_path / filename).write_text("map data", encoding="utf-8")
 
@@ -239,7 +238,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
         filename.write_text("column\nvalue\n", encoding="utf-8")
         return "column\nvalue\n"
 
-    state.tbl.to_csv.side_effect = save_csv
+    state.results_tbl.to_csv.side_effect = save_csv
 
     def create_atlas_output(
         statistical_map: Path,  # noqa: ARG001
@@ -271,9 +270,9 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
 
     mocked_runner.assert_called_once_with(lhs)
     mocked_st.subheader.assert_not_called()
-    state.tbl.describe.assert_not_called()
     mocked_st.dataframe.assert_not_called()
     mocked_visualization.assert_not_called()
+    state.results_tbl.describe.assert_not_called()
 
     # Removing inference terms from the saved copy must not alter state.
     assert state.analysis == analysis

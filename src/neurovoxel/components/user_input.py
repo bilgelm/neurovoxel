@@ -112,7 +112,6 @@ def render_table_input(autoload: bool = False) -> bool:
                         sep=sep,
                         dtype=dtype_dict,  # pyright: ignore[reportArgumentType]
                     )
-                    st.session_state.tbl = st.session_state.source_tbl.copy()
                     valid_tabular = True
         else:
             st.error(f"File does not exist: {tabular_path}")
