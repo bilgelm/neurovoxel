@@ -35,7 +35,11 @@
                     "minimum": 0,
                     "maximum": 100000
                 },
-                "random_seed": { "type": "integer" },
+                "random_state": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                },
                 "tfce": { "type": "boolean" },
                 "handle_zero_voxels": { "enum": ["keep", "exclude"] },
                 "handle_multiple_sessions": {

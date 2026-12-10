@@ -66,6 +66,34 @@ def test_load_config_invalid(
         mod.load_config(config_file)
 
 
+@pytest.mark.parametrize("seed", [0, 42.0, 4294967295])
+def test_load_config_random_state(
+    tmp_path: Path, config: dict[str, dict[str, object]], seed: float
+) -> None:
+    """Return a seed that can be passed directly to the model runner."""
+    config["analysis"]["random_state"] = seed
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps(config))
+
+    loaded_seed = mod.load_config(config_file)["analysis"]["random_state"]
+
+    assert isinstance(loaded_seed, int)
+    assert loaded_seed == seed
+
+
+@pytest.mark.parametrize("seed", ["42", 0.5, -1, 4294967296])
+def test_load_config_rejects_invalid_random_state(
+    tmp_path: Path, config: dict[str, dict[str, object]], seed: object
+) -> None:
+    """Reject seed values that the permutation engine cannot use."""
+    config["analysis"]["random_state"] = seed
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps(config))
+
+    with pytest.raises(ValidationError, match="random_state"):
+        mod.load_config(config_file)
+
+
 # Test for load_bids
 
 
