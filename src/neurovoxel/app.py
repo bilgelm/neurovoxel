@@ -174,7 +174,7 @@ def _save_analysis_results(
 
         atlasreader_output = (
             _save_atlasreader_reports(outpath, statistical_maps)
-            if st.session_state.space_verification_input
+            if analysis.get("atlasreader", False)
             else None
         )
 

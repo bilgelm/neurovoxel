@@ -232,13 +232,14 @@ def render_analysis_param_input(autoload: bool = False) -> None:
         ),
         key="voxelwise_standardization_input",
     )
-    space_verification = st.checkbox(
+    run_atlasreader = st.checkbox(
         "Run AtlasReader? (Images must be in MNI152 space.)",
-        value=st.session_state.get("space_verification", False),
-        key="space_verification_input",
+        value=st.session_state.analysis.get("atlasreader", False),
+        key="atlasreader_input",
     )
+    st.session_state.analysis["atlasreader"] = run_atlasreader
 
-    if space_verification:
+    if run_atlasreader:
         st.markdown("Minimum cluster size for AtlasReader reporting")
 
         def voxels_to_mm3() -> None:

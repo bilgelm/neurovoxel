@@ -41,6 +41,10 @@
                     "maximum": 4294967295
                 },
                 "tfce": { "type": "boolean" },
+                "atlasreader": {
+                    "type": "boolean",
+                    "description": "Generate AtlasReader reports for images in MNI152 space."
+                },
                 "handle_zero_voxels": { "enum": ["keep", "exclude"] },
                 "handle_multiple_sessions": {
                     "enum": ["first", "last", "random", "all"]

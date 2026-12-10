@@ -1,5 +1,6 @@
 """Test streamlit app."""
 
+import json
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import neurovoxel.app as mod
+from neurovoxel.utils.load_parse import load_config
 
 
 def test_app_runs() -> None:
@@ -53,9 +55,11 @@ def test_app_parses_streamlit_arguments(
 ) -> None:
     """Honor application flags even when a Streamlit script context exists."""
     config_file = tmp_path / "config.json"
-    mocked_load_config = Mock(
-        return_value={"analysis": {"query": "image ~ age"}}
+    config_file.write_text(
+        json.dumps({"analysis": {"query": "image ~ age", "atlasreader": True}}),
+        encoding="utf-8",
     )
+    mocked_load_config = Mock(wraps=load_config)
     mocked_bids_input = Mock(return_value=False)
     monkeypatch.setattr(
         "neurovoxel.utils.load_parse.load_config", mocked_load_config
@@ -87,6 +91,7 @@ def test_app_parses_streamlit_arguments(
     ]
     query_input = app.text_input(key="query_input")
     assert query_input.value == "image ~ age"
+    assert app.checkbox(key="atlasreader_input").value is True
 
     query_input.set_value("image ~ group").run()
 
@@ -94,6 +99,13 @@ def test_app_parses_streamlit_arguments(
     assert not app.toast
     mocked_load_config.assert_called_once_with(config_file)
     assert app.session_state["analysis"]["query"] == "image ~ group"
+    assert app.checkbox(key="atlasreader_input").value is True
+
+    app.checkbox(key="atlasreader_input").uncheck().run()
+
+    assert not app.exception
+    assert app.session_state["analysis"]["atlasreader"] is False
+    mocked_load_config.assert_called_once_with(config_file)
 
 
 def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
@@ -129,7 +141,7 @@ def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
         "BIDS dataset loaded successfully!"
     ]
 
-    app.checkbox(key="space_verification_input").check().run()
+    app.checkbox(key="atlasreader_input").check().run()
 
     assert not app.exception
     assert not app.toast
@@ -265,7 +277,7 @@ def test_handle_query(
 
 @pytest.mark.parametrize("has_diagnostics", [False, True])
 @pytest.mark.parametrize(
-    ("valid_outputdir", "verify_space", "no_download_button"),
+    ("valid_outputdir", "run_atlasreader", "no_download_button"),
     [
         (False, False, False),
         (False, True, False),
@@ -277,7 +289,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     valid_outputdir: bool,
-    verify_space: bool,
+    run_atlasreader: bool,
     no_download_button: bool,
     has_diagnostics: bool,
 ) -> None:
@@ -299,6 +311,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         "query": "test query",
         "inference_terms": ["term_a", "term_b"],
         "cluster_size": 10,
+        "atlasreader": run_atlasreader,
     }
 
     mocked_st: MagicMock = MagicMock()
@@ -315,7 +328,6 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     state.results_tbl = MagicMock()
     state.results_tbl.describe.return_value = sentinel.summary_stats
     state.results_tbl.to_csv.return_value = "column\nvalue\n"
-    state.space_verification_input = verify_space
     for filename in statistical_maps:
         (tmp_path / filename).write_text("map data", encoding="utf-8")
 
@@ -425,7 +437,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     expected_reports: dict[str, bytes] = {}
     atlas_output_path = output_path / "atlasreader_output"
 
-    if verify_space:
+    if run_atlasreader:
         assert mocked_create_output.call_args_list == [
             call(
                 output_path / map_name,
@@ -452,7 +464,11 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         expected_paths.pop("outputdir")
     mocked_parameter_output.assert_called_once_with(
         expected_paths,
-        {"query": "test query", "cluster_size": 10},
+        {
+            "query": "test query",
+            "cluster_size": 10,
+            "atlasreader": run_atlasreader,
+        },
         statistical_maps,
         "tbl.csv",
         expected_atlas_output,

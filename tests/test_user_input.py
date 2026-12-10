@@ -329,6 +329,7 @@ def test_analysis_input_saves_initial_values(analysis_st: MagicMock) -> None:
         "handle_zero_voxels": mod.ZERO_VOXEL_OPTS[0],
         "handle_multiple_sessions": "first",
         "voxelwise_standardization": mod.STANDARDIZATION_OPTS[0],
+        "atlasreader": False,
     }
     assert analysis_st.session_state["bids_cache_input"] == ""
     analysis_st.columns.assert_not_called()
@@ -431,7 +432,7 @@ def test_analysis_input_session_warning(
 def test_analysis_input_atlasreader_conversions(analysis_st: MagicMock) -> None:
     """Verify cluster-size conversions between voxels and cubic millimeters."""
     state = analysis_st.session_state
-    state["space_verification"] = True
+    state.analysis["atlasreader"] = True
     state["cluster_size_voxels"] = 2
     state["cluster_size_mm3"] = 129.0
 
