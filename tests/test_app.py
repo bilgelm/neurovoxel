@@ -372,6 +372,7 @@ def test_render_analysis_results(monkeypatch: pytest.MonkeyPatch) -> None:
         data=b"cached zip",
         file_name="neurovoxel_results.zip",
         mime="application/zip",
+        on_click="ignore",
     )
 
 

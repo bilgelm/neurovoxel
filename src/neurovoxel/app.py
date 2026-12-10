@@ -161,6 +161,7 @@ def _render_analysis_results(no_download_button: bool = False) -> None:
             data=download_data,
             file_name="neurovoxel_results.zip",
             mime="application/zip",
+            on_click="ignore",
         )
 
 
