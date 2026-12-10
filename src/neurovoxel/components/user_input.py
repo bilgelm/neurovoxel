@@ -1,14 +1,21 @@
 """Parse and validate user text inputs."""
 
+from __future__ import annotations
+
 from math import ceil
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-import pandas as pd
 import streamlit as st
 
-from neurovoxel.utils import MULTI_SES_OPTS, ZERO_VOXEL_OPTS
-from neurovoxel.utils.analysis import STANDARDIZATION_OPTS
+from neurovoxel.utils import (
+    MULTI_SES_OPTS,
+    STANDARDIZATION_OPTS,
+    ZERO_VOXEL_OPTS,
+)
+
+if TYPE_CHECKING:
+    from pandas import Index
 
 
 def render_bids_input(autoload: bool = False) -> bool:
@@ -96,6 +103,8 @@ def render_table_input(autoload: bool = False) -> bool:
         tabular_path = Path(st.session_state.get("paths", {}).get("tabular"))
         if tabular_path.is_file():
             if tabular_path.suffix in [".csv", ".tsv"]:
+                import pandas as pd  # noqa: PLC0415
+
                 sep = "\t" if tabular_path.suffix == ".tsv" else ","
                 # Read only the header first to check columns
                 header_df = pd.read_csv(tabular_path, sep=sep, nrows=0)  # pyright: ignore[reportUnknownMemberType]
@@ -314,7 +323,7 @@ def is_directory_empty(directory_path: Path) -> bool:
     return not any(directory_path.iterdir())
 
 
-def render_inference_choices(rhs: pd.Index) -> None:
+def render_inference_choices(rhs: Index) -> None:
     """Checkboxes based on user query for selecting variables to test."""
     st.text("Select model terms for which to perform inference:")
     inference_terms: set[str] = set()

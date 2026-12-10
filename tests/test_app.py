@@ -3,6 +3,8 @@
 import sys
 from io import BytesIO
 from pathlib import Path
+from subprocess import run
+from textwrap import dedent
 from unittest.mock import MagicMock, Mock, call, sentinel
 from zipfile import ZipFile
 
@@ -13,12 +15,37 @@ from streamlit.testing.v1 import AppTest
 import neurovoxel.app as mod
 
 
-def test_app_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test if streamlit app runs."""
-    # AppTest inherits pytest's argv; supply the app's arguments explicitly.
-    monkeypatch.setattr(sys, "argv", ["src/neurovoxel/app.py"])
-    app = AppTest.from_file("src/neurovoxel/app.py").run(timeout=30)
-    assert not app.exception
+def test_app_runs() -> None:
+    """Render the initial form in a fresh process without analysis imports."""
+    run(  # noqa: S603
+        [
+            sys.executable,
+            "-c",
+            dedent("""\
+                import sys
+
+                from streamlit.testing.v1 import AppTest
+
+                sys.argv[:] = ["src/neurovoxel/app.py"]
+                app = AppTest.from_file(sys.argv[0]).run(timeout=30)
+                assert not app.exception, list(app.exception)
+                assert app.text_input
+                deferred = {
+                    "atlasreader",
+                    "bids2table",
+                    "formulaic",
+                    "nanslice",
+                    "neurovoxel.utils.analysis",
+                    "neurovoxel.utils.model_diagnostics",
+                    "neurovoxel.utils.output",
+                }
+                loaded = deferred.intersection(sys.modules)
+                assert not loaded, loaded
+                """),
+        ],
+        check=True,
+        timeout=60,
+    )
 
 
 def test_app_parses_streamlit_arguments(
@@ -272,13 +299,25 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     mocked_diagnostics = Mock(side_effect=save_diagnostics)
 
     monkeypatch.setattr(mod, "st", mocked_st)
-    monkeypatch.setattr(mod, "render_model_runner", mocked_runner)
-    monkeypatch.setattr(mod, "render_visualization", mocked_visualization)
-    monkeypatch.setattr(mod, "save_all_maps", mocked_save_maps)
-    monkeypatch.setattr(mod, "create_output", mocked_create_output)
-    monkeypatch.setattr(mod, "parameter_output", mocked_parameter_output)
-    monkeypatch.setattr(mod, "save_parameters", mocked_save_parameters)
-    monkeypatch.setattr(mod, "generate_ols_results_pdf", mocked_diagnostics)
+    monkeypatch.setattr(
+        "neurovoxel.components.model_runner.render_model_runner", mocked_runner
+    )
+    monkeypatch.setattr(
+        "neurovoxel.components.visualization.render_visualization",
+        mocked_visualization,
+    )
+    monkeypatch.setattr("neurovoxel.utils.viz.save_all_maps", mocked_save_maps)
+    monkeypatch.setattr("atlasreader.create_output", mocked_create_output)
+    monkeypatch.setattr(
+        "neurovoxel.utils.output.parameter_output", mocked_parameter_output
+    )
+    monkeypatch.setattr(
+        "neurovoxel.utils.output.save_parameters", mocked_save_parameters
+    )
+    monkeypatch.setattr(
+        "neurovoxel.utils.model_diagnostics.generate_ols_results_pdf",
+        mocked_diagnostics,
+    )
 
     mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
         lhs,
@@ -389,7 +428,10 @@ def test_render_analysis_results(monkeypatch: pytest.MonkeyPatch) -> None:
     mocked_visualization: Mock = Mock()
 
     monkeypatch.setattr(mod, "st", mocked_st)
-    monkeypatch.setattr(mod, "render_visualization", mocked_visualization)
+    monkeypatch.setattr(
+        "neurovoxel.components.visualization.render_visualization",
+        mocked_visualization,
+    )
 
     mod._render_analysis_results()  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
 
