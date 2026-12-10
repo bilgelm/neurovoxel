@@ -180,12 +180,25 @@ def save_all_maps(
     testedvars = result["tested_var_names"]
     outputdir.mkdir(parents=True, exist_ok=True)
 
+    # Distinct formula terms can sanitize to the same filename component.
+    filename_terms: list[str] = []
+    used_terms: set[str] = set()
+    for term in testedvars:
+        base = sub(r"[^\w]", "", term)
+        filename_term = base
+        suffix = 2
+        while filename_term in used_terms:
+            filename_term = f"{base}_{suffix}"
+            suffix += 1
+        filename_terms.append(filename_term)
+        used_terms.add(filename_term)
+
     statistical_maps = []
 
     for stat in STAT_OPTIONS + P_OPTIONS:
         if stat in result:
             for idx in range(result[stat].shape[0]):
-                testedvar = sub(r"[^\w]", "", testedvars[idx])
+                testedvar = filename_terms[idx]
                 stt = stat.replace("_", "")
 
                 filename = (

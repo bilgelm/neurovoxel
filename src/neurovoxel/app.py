@@ -103,6 +103,33 @@ def _save_ols_diagnostics(outpath: Path) -> None:
         )
 
 
+def _save_atlasreader_reports(
+    outpath: Path, statistical_maps: list[str]
+) -> list[str]:
+    """Generate a separate AtlasReader report for each exported t map."""
+    atlasreader_path = outpath / "atlasreader_output"
+    t_map_suffix = "_stat-t_map.nii.gz"
+    report_files: list[str] = []
+    for map_name in statistical_maps:
+        if not map_name.endswith(t_map_suffix):
+            continue
+
+        report_path = atlasreader_path / map_name.removesuffix(t_map_suffix)
+        report_path.mkdir(parents=True, exist_ok=True)
+        create_output(
+            outpath / map_name,
+            cluster_extent=st.session_state.analysis.get("cluster_size"),
+            outdir=report_path,
+        )
+        report_files.extend(
+            file_path.relative_to(atlasreader_path).as_posix()
+            for file_path in sorted(report_path.iterdir())
+            if file_path.is_file()
+        )
+
+    return report_files
+
+
 def _save_analysis_results(
     lhs: str,
     valid_outputdir: bool,
@@ -129,21 +156,11 @@ def _save_analysis_results(
             lhs,
         )
 
-        atlasreader_output_path: Path | None = None
-        if st.session_state.space_verification_input:
-            atlasreader_output_path = outpath / "atlasreader_output"
-            atlasreader_output_path.mkdir(exist_ok=True)
-            create_output(
-                outpath / statistical_maps[1],
-                cluster_extent=st.session_state.analysis.get("cluster_size"),
-                outdir=atlasreader_output_path,
-            )
-            atlasreader_output = [
-                file_path.name
-                for file_path in atlasreader_output_path.glob("*")
-            ]
-        else:
-            atlasreader_output = None
+        atlasreader_output = (
+            _save_atlasreader_reports(outpath, statistical_maps)
+            if st.session_state.space_verification_input
+            else None
+        )
 
         paths = st.session_state.paths.copy()
         if not no_download_button:

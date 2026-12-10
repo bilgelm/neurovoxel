@@ -190,11 +190,16 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     Saving must preserve inference terms in the original session state.
     """
     lhs: str = "subject"
-    statistical_maps: list[str] = ["effect.nii.gz", "statistic.nii.gz"]
+    contrasts = ["subject_contrast-term_a", "subject_contrast-term_b"]
+    t_maps = [f"{contrast}_stat-t_map.nii.gz" for contrast in contrasts]
+    statistical_maps = [
+        *(f"{contrast}_stat-beta_map.nii.gz" for contrast in contrasts),
+        *t_maps,
+    ]
     paths: dict[str, str] = {"outputdir": str(tmp_path)}
     analysis: dict[str, object] = {
         "query": "test query",
-        "inference_terms": ["term_a"],
+        "inference_terms": ["term_a", "term_b"],
         "cluster_size": 10,
     }
 
@@ -247,14 +252,14 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     state.results_tbl.to_csv.side_effect = save_csv
 
     def create_atlas_output(
-        statistical_map: Path,  # noqa: ARG001
+        statistical_map: Path,
         *,
         cluster_extent: int,  # noqa: ARG001
         outdir: Path,
     ) -> None:
         """Simulate atlas generation by writing an output file."""
         (outdir / "clusters.csv").write_text(
-            "cluster,label\n1,example\n",
+            statistical_map.name,
             encoding="utf-8",
         )
 
@@ -307,20 +312,30 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     )
 
     expected_atlas_output: list[str] | None = None
+    expected_reports: dict[str, bytes] = {}
+    atlas_output_path = output_path / "atlasreader_output"
 
     if verify_space:
-        atlas_output_path: Path = output_path / "atlasreader_output"
-        if no_download_button:
-            assert atlas_output_path.is_dir()
-        mocked_create_output.assert_called_once_with(
-            output_path / "statistic.nii.gz",
-            cluster_extent=10,
-            outdir=atlas_output_path,
-        )
-        expected_atlas_output = ["clusters.csv"]
+        assert mocked_create_output.call_args_list == [
+            call(
+                output_path / map_name,
+                cluster_extent=10,
+                outdir=atlas_output_path / contrast,
+            )
+            for contrast, map_name in zip(contrasts, t_maps, strict=True)
+        ]
+        expected_atlas_output = [
+            f"{contrast}/clusters.csv" for contrast in contrasts
+        ]
+        expected_reports = {
+            f"atlasreader_output/{filename}": map_name.encode()
+            for filename, map_name in zip(
+                expected_atlas_output, t_maps, strict=True
+            )
+        }
     else:
         mocked_create_output.assert_not_called()
-        assert not (output_path / "atlasreader_output").exists()
+        assert not atlas_output_path.exists()
 
     expected_paths = paths.copy()
     if not no_download_button:
@@ -343,26 +358,24 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     if no_download_button:
         mocked_st.download_button.assert_not_called()
         assert (tmp_path / report_name).exists() == has_diagnostics
+        assert {
+            file_path.relative_to(tmp_path).as_posix(): file_path.read_bytes()
+            for file_path in atlas_output_path.glob("*/clusters.csv")
+        } == expected_reports
     else:
         with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
             assert "parameters.json" in archive_names
             assert "tbl.csv" in archive_names
-            assert statistical_maps[0] in archive_names
-            assert statistical_maps[1] in archive_names
+            assert set(statistical_maps).issubset(archive_names)
             assert (report_name in archive_names) == has_diagnostics
             if has_diagnostics:
                 assert archive.read(report_name) == pdf_data
-            if verify_space:
-                assert "atlasreader_output/clusters.csv" in archive_names
-                assert archive.read("atlasreader_output/clusters.csv") == (
-                    b"cluster,label\n1,example\n"
-                )
-            else:
-                assert not any(
-                    name.startswith("atlasreader_output/")
-                    for name in archive_names
-                )
+            assert {
+                name: archive.read(name)
+                for name in archive_names
+                if name.startswith("atlasreader_output/")
+            } == expected_reports
 
 
 def test_render_analysis_results(monkeypatch: pytest.MonkeyPatch) -> None:
