@@ -6,7 +6,6 @@ import argparse
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TypedDict
 from zipfile import ZipFile
 
 import numpy as np
@@ -35,6 +34,7 @@ from neurovoxel.utils.load_parse import (
     parse_query,
 )
 from neurovoxel.utils.model_diagnostics import (
+    StatValues,
     generate_ols_results_pdf,
 )
 from neurovoxel.utils.output import (
@@ -76,6 +76,31 @@ def _handle_query() -> tuple[str | None, object | None]:
             )
             render_inference_choices(rhs)
     return lhs, rhs
+
+
+def _save_ols_diagnostics(outpath: Path) -> None:
+    """Write the OLS report when finite diagnostics are available."""
+    stat_values: dict[str, StatValues] = {}
+    for key in ("r_square", "f_stat", "f_pvalues"):
+        values = np.asarray(st.session_state.result[key], dtype=np.float64)
+        finite_values = values[np.isfinite(values)]
+        if finite_values.size == 0:
+            continue
+
+        stat_values[key] = {
+            "array": values,
+            "vmax": max(float(finite_values.max()), 1.0)
+            if key == "f_stat"
+            else 1.0,
+        }
+
+    if stat_values:
+        generate_ols_results_pdf(
+            stat_values=stat_values,
+            masker=st.session_state.masker,
+            bg_img=st.session_state.get("paths", {}).get("template"),
+            output_path=outpath / "ols_results.pdf",
+        )
 
 
 def _save_analysis_results(
@@ -133,6 +158,7 @@ def _save_analysis_results(
 
         save_parameters(outpath / "parameters.json", output_parameters)
         st.session_state.results_tbl.to_csv(outpath / "tbl.csv", index=False)
+        _save_ols_diagnostics(outpath)
 
         buffer = BytesIO()
         if not no_download_button:
@@ -165,7 +191,7 @@ def _render_analysis_results(no_download_button: bool = False) -> None:
         )
 
 
-def main(  # noqa: C901
+def main(
     config_file: Path | None = None,
     autoload: bool = False,
     debug: bool = False,
@@ -249,46 +275,6 @@ def main(  # noqa: C901
             no_download_button=no_download_button,
         )
         st.session_state.analysis_complete = True
-
-        if valid_outputdir:
-
-            class StatValues(TypedDict):
-                array: np.typing.NDArray[np.float64]
-                vmax: float
-
-            stat_values: dict[str, StatValues] = {}
-
-            for key in ("r_square", "f_stat", "f_pvalues"):
-                values = np.asarray(
-                    st.session_state.result[key],
-                    dtype=np.float64,
-                )
-                finite_values = values[np.isfinite(values)]
-
-                # Skip unavailable diagnostics, such as the overall
-                # F-test for an intercept-only model.
-                if finite_values.size == 0:
-                    continue
-
-                stat_values[key] = {
-                    "array": values,
-                    "vmax": (
-                        max(float(finite_values.max()), 1.0)
-                        if key == "f_stat"
-                        else 1.0
-                    ),
-                }
-
-            if stat_values:
-                generate_ols_results_pdf(
-                    stat_values=stat_values,
-                    masker=st.session_state.masker,
-                    bg_img=st.session_state.get("paths", {}).get("template"),
-                    output_path=(
-                        Path(st.session_state.paths["outputdir"])
-                        / "ols_results.pdf"
-                    ),
-                )
 
     if st.session_state.get("analysis_complete") is True:
         _render_analysis_results(no_download_button=no_download_button)

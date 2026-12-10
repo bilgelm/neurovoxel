@@ -165,6 +165,7 @@ def test_handle_query(
 # Test for _save_analysis_results function
 
 
+@pytest.mark.parametrize("has_diagnostics", [False, True])
 @pytest.mark.parametrize(
     ("valid_outputdir", "verify_space", "no_download_button"),
     [
@@ -174,12 +175,13 @@ def test_handle_query(
         (True, True, True),
     ],
 )
-def test_save_analysis_results(  # noqa: C901, PLR0915
+def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     valid_outputdir: bool,
     verify_space: bool,
     no_download_button: bool,
+    has_diagnostics: bool,
 ) -> None:
     """Verify ZIP download by default and direct saving in output mode.
 
@@ -201,7 +203,11 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
     state.paths = paths
     state.get.return_value = paths
     state.analysis = analysis.copy()
-    state.result = sentinel.result
+    state.result = {
+        "r_square": np.array([0.25, 0.75] if has_diagnostics else [np.nan]),
+        "f_stat": np.array([np.nan]),
+        "f_pvalues": np.array([np.nan]),
+    }
     state.masker = sentinel.masker
     state.results_tbl = MagicMock()
     state.results_tbl.describe.return_value = sentinel.summary_stats
@@ -253,6 +259,12 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
         )
 
     mocked_create_output: Mock = Mock(side_effect=create_atlas_output)
+    pdf_data = b"%PDF-1.4\n"
+
+    def save_diagnostics(*, output_path: Path, **_kwargs: object) -> None:
+        output_path.write_bytes(pdf_data)
+
+    mocked_diagnostics = Mock(side_effect=save_diagnostics)
 
     monkeypatch.setattr(mod, "st", mocked_st)
     monkeypatch.setattr(mod, "render_model_runner", mocked_runner)
@@ -261,6 +273,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
     monkeypatch.setattr(mod, "create_output", mocked_create_output)
     monkeypatch.setattr(mod, "parameter_output", mocked_parameter_output)
     monkeypatch.setattr(mod, "save_parameters", mocked_save_parameters)
+    monkeypatch.setattr(mod, "generate_ols_results_pdf", mocked_diagnostics)
 
     mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
         lhs,
@@ -282,7 +295,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
     if valid_outputdir:
         mocked_save_maps.assert_called_once_with(
             tmp_path,
-            sentinel.result,
+            state.result,
             sentinel.masker,
             lhs,
         )
@@ -324,8 +337,12 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
         {"test": "value"},
     )
 
+    report_name = "ols_results.pdf"
+    assert mocked_diagnostics.call_count == int(has_diagnostics)
+
     if no_download_button:
         mocked_st.download_button.assert_not_called()
+        assert (tmp_path / report_name).exists() == has_diagnostics
     else:
         with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
@@ -333,6 +350,9 @@ def test_save_analysis_results(  # noqa: C901, PLR0915
             assert "tbl.csv" in archive_names
             assert statistical_maps[0] in archive_names
             assert statistical_maps[1] in archive_names
+            assert (report_name in archive_names) == has_diagnostics
+            if has_diagnostics:
+                assert archive.read(report_name) == pdf_data
             if verify_space:
                 assert "atlasreader_output/clusters.csv" in archive_names
                 assert archive.read("atlasreader_output/clusters.csv") == (
@@ -432,7 +452,6 @@ def app_mocks(
         "_save_analysis_results",
         "_render_analysis_results",
         "render_footer",
-        "generate_ols_results_pdf",
     )
     helpers: dict[str, Mock] = {name: Mock() for name in helper_names}
 
@@ -477,12 +496,6 @@ def test_main_success(  # noqa: PLR0913
     helpers["load_config"].return_value = config
 
     mocked_st.session_state.paths["outputdir"] = str(tmp_path)
-
-    mocked_st.session_state.result = {
-        "r_square": np.array([0.25, 0.75], dtype=np.float64),
-        "f_stat": np.array([2.0, 3.0], dtype=np.float64),
-        "f_pvalues": np.array([0.1, 0.05], dtype=np.float64),
-    }
 
     mod.main(
         config_file=config_file,
