@@ -433,17 +433,17 @@ def test_analysis_input_atlasreader_conversions(analysis_st: MagicMock) -> None:
     """Verify cluster-size conversions between voxels and cubic millimeters."""
     state = analysis_st.session_state
     state.analysis["atlasreader"] = True
-    state["cluster_size_voxels"] = 2
-    state["cluster_size_mm3"] = 129.0
+    state["cluster_extent_voxels"] = 2
+    state["cluster_extent_mm3"] = 129.0
 
     mod.render_analysis_param_input()
 
     analysis_st.columns.assert_called_once_with(2)
     analysis_st.markdown.assert_called_once_with(
-        "Minimum cluster size for AtlasReader reporting"
+        "Minimum cluster extent for AtlasReader reporting"
     )
-    expected_cluster_size = 2
-    assert state["cluster_size_voxels"] == expected_cluster_size
+    expected_cluster_extent = 2
+    assert state["cluster_extent_voxels"] == expected_cluster_extent
 
     # Find the callbacks passed to the two cluster-size widgets.
     widget_arguments = {
@@ -452,15 +452,15 @@ def test_analysis_input_atlasreader_conversions(analysis_st: MagicMock) -> None:
     }
 
     # Default voxel size is 4 mm: each voxel occupies 4³ = 64 mm³.
-    widget_arguments["cluster_size_voxels"]["on_change"]()
-    expected_cluster_size_mm3 = 2 * 4**3
-    assert state["cluster_size_mm3"] == expected_cluster_size_mm3
+    widget_arguments["cluster_extent_voxels"]["on_change"]()
+    expected_cluster_extent_mm3 = 2 * 4**3
+    assert state["cluster_extent_mm3"] == expected_cluster_extent_mm3
 
     # 129 / 64 is rounded up to 3 voxels.
-    state["cluster_size_mm3"] = 129.0
-    widget_arguments["cluster_size_mm3"]["on_change"]()
-    expected_cluster_size_voxels = 3
-    assert state["cluster_size_voxels"] == expected_cluster_size_voxels
+    state["cluster_extent_mm3"] = 129.0
+    widget_arguments["cluster_extent_mm3"]["on_change"]()
+    expected_cluster_extent_voxels = 3
+    assert state["cluster_extent_voxels"] == expected_cluster_extent_voxels
 
 
 # Tests for render_outputdir_input

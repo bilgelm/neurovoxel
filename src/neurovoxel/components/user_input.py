@@ -240,28 +240,38 @@ def render_analysis_param_input(autoload: bool = False) -> None:
     st.session_state.analysis["atlasreader"] = run_atlasreader
 
     if run_atlasreader:
-        st.markdown("Minimum cluster size for AtlasReader reporting")
+        st.markdown("Minimum cluster extent for AtlasReader reporting")
+
+        voxel_volume = st.session_state.analysis["voxel_size"] ** 3
+        st.session_state.setdefault(
+            "cluster_extent_voxels",
+            st.session_state.analysis.get("cluster_extent", 0),
+        )
+        st.session_state.setdefault(
+            "cluster_extent_mm3",
+            float(st.session_state["cluster_extent_voxels"] * voxel_volume),
+        )
 
         def voxels_to_mm3() -> None:
             voxel_volume = st.session_state.analysis["voxel_size"] ** 3
-            st.session_state["cluster_size_mm3"] = (
-                st.session_state["cluster_size_voxels"] * voxel_volume
+            st.session_state["cluster_extent_mm3"] = float(
+                st.session_state["cluster_extent_voxels"] * voxel_volume
             )
 
         def mm3_to_voxels() -> None:
             voxel_volume = st.session_state.analysis["voxel_size"] ** 3
-            st.session_state["cluster_size_voxels"] = ceil(
-                st.session_state["cluster_size_mm3"] / voxel_volume
+            st.session_state["cluster_extent_voxels"] = ceil(
+                st.session_state["cluster_extent_mm3"] / voxel_volume
             )
 
         subcol1, subcol2 = st.columns(2)
 
         with subcol1:
-            st.session_state.analysis["cluster_size"] = st.number_input(
+            st.session_state.analysis["cluster_extent"] = st.number_input(
                 "Voxels",
                 min_value=0,
                 step=1,
-                key="cluster_size_voxels",
+                key="cluster_extent_voxels",
                 on_change=voxels_to_mm3,
             )
 
@@ -270,7 +280,7 @@ def render_analysis_param_input(autoload: bool = False) -> None:
                 "mm³",
                 min_value=0.0,
                 step=1.0,
-                key="cluster_size_mm3",
+                key="cluster_extent_mm3",
                 on_change=mm3_to_voxels,
             )
 

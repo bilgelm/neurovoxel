@@ -45,6 +45,11 @@
                     "type": "boolean",
                     "description": "Generate AtlasReader reports for images in MNI152 space."
                 },
+                "cluster_extent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Minimum AtlasReader cluster extent in voxels."
+                },
                 "handle_zero_voxels": { "enum": ["keep", "exclude"] },
                 "handle_multiple_sessions": {
                     "enum": ["first", "last", "random", "all"]

@@ -124,7 +124,7 @@ def _save_atlasreader_reports(
         report_path.mkdir(parents=True, exist_ok=True)
         create_output(
             outpath / map_name,
-            cluster_extent=st.session_state.analysis.get("cluster_size"),
+            cluster_extent=st.session_state.analysis.get("cluster_extent", 0),
             outdir=report_path,
         )
         report_files.extend(

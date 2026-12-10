@@ -27,9 +27,10 @@ def load_config(config_file: Path) -> dict[str, Any]:
     jsonschema.validate(config, SCHEMA)
 
     analysis = config.get("analysis", {})
-    if "random_state" in analysis:
-        # JSON Schema accepts integer-valued floats, but Nilearn needs an int.
-        analysis["random_state"] = int(analysis["random_state"])
+    # JSON Schema also accepts integer-valued floats for integer fields.
+    for key in ("random_state", "cluster_extent"):
+        if key in analysis:
+            analysis[key] = int(analysis[key])
 
     return config
 

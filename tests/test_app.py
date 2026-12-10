@@ -55,8 +55,21 @@ def test_app_parses_streamlit_arguments(
 ) -> None:
     """Honor application flags even when a Streamlit script context exists."""
     config_file = tmp_path / "config.json"
+    initial_extent = 12
+    updated_extent = 15
+    voxel_size = 2.0
+    voxel_volume = voxel_size**3
     config_file.write_text(
-        json.dumps({"analysis": {"query": "image ~ age", "atlasreader": True}}),
+        json.dumps(
+            {
+                "analysis": {
+                    "query": "image ~ age",
+                    "atlasreader": True,
+                    "cluster_extent": initial_extent,
+                    "voxel_size": voxel_size,
+                }
+            }
+        ),
         encoding="utf-8",
     )
     mocked_load_config = Mock(wraps=load_config)
@@ -92,13 +105,27 @@ def test_app_parses_streamlit_arguments(
     query_input = app.text_input(key="query_input")
     assert query_input.value == "image ~ age"
     assert app.checkbox(key="atlasreader_input").value is True
+    assert app.number_input(key="cluster_extent_voxels").value == initial_extent
+    assert app.number_input(key="cluster_extent_mm3").value == (
+        initial_extent * voxel_volume
+    )
 
-    query_input.set_value("image ~ group").run()
+    app.number_input(key="cluster_extent_voxels").set_value(
+        updated_extent
+    ).run()
+
+    assert not app.exception
+    assert app.number_input(key="cluster_extent_mm3").value == (
+        updated_extent * voxel_volume
+    )
+
+    app.text_input(key="query_input").set_value("image ~ group").run()
 
     assert not app.exception
     assert not app.toast
     mocked_load_config.assert_called_once_with(config_file)
     assert app.session_state["analysis"]["query"] == "image ~ group"
+    assert app.session_state["analysis"]["cluster_extent"] == updated_extent
     assert app.checkbox(key="atlasreader_input").value is True
 
     app.checkbox(key="atlasreader_input").uncheck().run()
@@ -310,7 +337,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     analysis: dict[str, object] = {
         "query": "test query",
         "inference_terms": ["term_a", "term_b"],
-        "cluster_size": 10,
+        "cluster_extent": 10,
         "atlasreader": run_atlasreader,
     }
 
@@ -466,7 +493,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         expected_paths,
         {
             "query": "test query",
-            "cluster_size": 10,
+            "cluster_extent": 10,
             "atlasreader": run_atlasreader,
         },
         statistical_maps,
