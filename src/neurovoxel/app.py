@@ -33,19 +33,26 @@ if TYPE_CHECKING:
     from neurovoxel.utils.model_diagnostics import StatValues
 
 
+def _bids_source() -> tuple[str, str | None]:
+    paths = st.session_state.get("paths", {})
+    return paths["bids_root"], paths.get("bids_cache") or None
+
+
 def _load_dataset() -> None:
     """Load the configured BIDS dataset into session state."""
+    bids_root, bids_cache = _bids_source()
     info_loading_bids_box = st.empty()
     info_loading_bids_box.info("Loading BIDS dataset...")
-    st.session_state.layout = load_bids(
-        bids_root=Path(st.session_state.get("paths", {}).get("bids_root")),
-        cache_path=Path(st.session_state.get("paths", {}).get("bids_cache"))
-        if st.session_state.get("paths", {}).get("bids_cache")
-        else None,
+    layout = load_bids(
+        bids_root=Path(bids_root),
+        cache_path=Path(bids_cache) if bids_cache else None,
     )
+    entity_df = parse_layout(layout)
+    st.session_state.layout = layout
+    st.session_state.entity_df = entity_df
+    st.session_state.loaded_bids_source = (bids_root, bids_cache)
     info_loading_bids_box.empty()
     st.toast("BIDS dataset loaded successfully!")
-    st.session_state.entity_df = parse_layout(st.session_state.layout)
 
 
 def _handle_query() -> tuple[str | None, object | None]:
@@ -240,13 +247,15 @@ def main(
 
     if config_file:
         st.info(f"Using NeuroVoxel configuration file: {config_file}")
-        config = load_config(Path(config_file))
-        st.toast(
-            "Configuration file loaded and validated! "
-            "Inputs will be pre-filled."
-        )
-        st.session_state.paths.update(config.get("paths", {}))
-        st.session_state.analysis.update(config.get("analysis", {}))
+        if not st.session_state.get("startup_config_loaded", False):
+            config = load_config(Path(config_file))
+            st.session_state.paths.update(config.get("paths", {}))
+            st.session_state.analysis.update(config.get("analysis", {}))
+            st.session_state.startup_config_loaded = True
+            st.toast(
+                "Configuration file loaded and validated! "
+                "Inputs will be pre-filled."
+            )
 
     with st.container():
         # left/right UI setup
@@ -254,10 +263,8 @@ def main(
         with col1:
             valid_bids = render_bids_input(autoload)
 
-            # Button to load dataset, enabled only if
-            # BIDS root directory is valid
             load_btn = (
-                True
+                _bids_source() != st.session_state.get("loaded_bids_source")
                 if autoload and valid_bids
                 else st.button("Load BIDS dataset", disabled=not valid_bids)
             )

@@ -53,7 +53,9 @@ def test_app_parses_streamlit_arguments(
 ) -> None:
     """Honor application flags even when a Streamlit script context exists."""
     config_file = tmp_path / "config.json"
-    mocked_load_config = Mock(return_value={})
+    mocked_load_config = Mock(
+        return_value={"analysis": {"query": "image ~ age"}}
+    )
     mocked_bids_input = Mock(return_value=False)
     monkeypatch.setattr(
         "neurovoxel.utils.load_parse.load_config", mocked_load_config
@@ -79,6 +81,68 @@ def test_app_parses_streamlit_arguments(
     mocked_load_config.assert_called_once_with(config_file)
     mocked_bids_input.assert_called_once_with(True)  # noqa: FBT003
     assert "Session State" in [expander.label for expander in app.expander]
+    assert [toast.value for toast in app.toast] == [
+        "Configuration file loaded and validated! Inputs will be pre-filled."
+    ]
+    query_input = app.text_input(key="query_input")
+    assert query_input.value == "image ~ age"
+
+    query_input.set_value("image ~ group").run()
+
+    assert not app.exception
+    assert not app.toast
+    mocked_load_config.assert_called_once_with(config_file)
+    assert app.session_state["analysis"]["query"] == "image ~ group"
+
+
+def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Reuse the loaded BIDS dataset until the selected source changes."""
+    mocked_load_bids = Mock(return_value=sentinel.layout)
+    monkeypatch.setattr(
+        "neurovoxel.utils.load_parse.load_bids", mocked_load_bids
+    )
+    monkeypatch.setattr(
+        "neurovoxel.utils.load_parse.parse_layout",
+        Mock(return_value=sentinel.entity_df),
+    )
+    monkeypatch.setattr(
+        "neurovoxel.components.data.render_entity_table",
+        Mock(return_value=sentinel.entity_df),
+    )
+    monkeypatch.setattr(sys, "argv", ["src/neurovoxel/app.py", "--autoload"])
+
+    app = AppTest.from_file("src/neurovoxel/app.py", default_timeout=30)
+    app.session_state["paths"] = {"bids_root": str(tmp_path)}
+    app.run()
+
+    assert not app.exception
+    assert [toast.value for toast in app.toast] == [
+        "BIDS dataset loaded successfully!"
+    ]
+
+    app.checkbox(key="space_verification_input").check().run()
+
+    assert not app.exception
+    assert not app.toast
+    mocked_load_bids.assert_called_once_with(
+        bids_root=tmp_path, cache_path=None
+    )
+
+    new_root = tmp_path / "new_dataset"
+    new_root.mkdir()
+    app.session_state["paths"]["bids_root"] = str(new_root)
+    app.run()
+
+    assert not app.exception
+    assert [toast.value for toast in app.toast] == [
+        "BIDS dataset loaded successfully!"
+    ]
+    assert mocked_load_bids.call_args_list == [
+        call(bids_root=tmp_path, cache_path=None),
+        call(bids_root=new_root, cache_path=None),
+    ]
 
 
 # Test for _load_dataset function
@@ -550,7 +614,7 @@ def test_main_success(  # noqa: PLR0913
     }
     helpers["load_config"].return_value = config
 
-    mocked_st.session_state.paths["outputdir"] = str(tmp_path)
+    mocked_st.session_state.paths.update(config["paths"])
 
     mod.main(
         config_file=config_file,
