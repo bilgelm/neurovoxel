@@ -29,7 +29,7 @@ def test_app_runs() -> None:
                 sys.argv[:] = ["src/neurovoxel/app.py"]
                 app = AppTest.from_file(sys.argv[0]).run(timeout=30)
                 assert not app.exception, list(app.exception)
-                assert app.text_input
+                assert app.text_input(key="bids_cache_input")
                 deferred = {
                     "atlasreader",
                     "bids2table",
@@ -81,6 +81,7 @@ def test_app_parses_streamlit_arguments(
     mocked_load_config.assert_called_once_with(config_file)
     mocked_bids_input.assert_called_once_with(True)  # noqa: FBT003
     assert "Session State" in [expander.label for expander in app.expander]
+    assert "bids_cache_input" not in {widget.key for widget in app.text_input}
     assert [toast.value for toast in app.toast] == [
         "Configuration file loaded and validated! Inputs will be pre-filled."
     ]
@@ -114,10 +115,16 @@ def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
     monkeypatch.setattr(sys, "argv", ["src/neurovoxel/app.py", "--autoload"])
 
     app = AppTest.from_file("src/neurovoxel/app.py", default_timeout=30)
-    app.session_state["paths"] = {"bids_root": str(tmp_path)}
+    cache_path = tmp_path / "cache.parquet"
+    cache_path.touch()
+    app.session_state["paths"] = {
+        "bids_root": str(tmp_path),
+        "bids_cache": str(cache_path),
+    }
     app.run()
 
     assert not app.exception
+    assert "bids_cache_input" not in {widget.key for widget in app.text_input}
     assert [toast.value for toast in app.toast] == [
         "BIDS dataset loaded successfully!"
     ]
@@ -127,7 +134,7 @@ def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
     assert not app.exception
     assert not app.toast
     mocked_load_bids.assert_called_once_with(
-        bids_root=tmp_path, cache_path=None
+        bids_root=tmp_path, cache_path=cache_path
     )
 
     new_root = tmp_path / "new_dataset"
@@ -140,8 +147,8 @@ def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
         "BIDS dataset loaded successfully!"
     ]
     assert mocked_load_bids.call_args_list == [
-        call(bids_root=tmp_path, cache_path=None),
-        call(bids_root=new_root, cache_path=None),
+        call(bids_root=tmp_path, cache_path=cache_path),
+        call(bids_root=new_root, cache_path=cache_path),
     ]
 
 
@@ -659,7 +666,7 @@ def test_main_success(  # noqa: PLR0913
             ),
         ]
     )
-    helpers["render_analysis_param_input"].assert_called_once_with()
+    helpers["render_analysis_param_input"].assert_called_once_with(autoload)
 
     helpers["render_entity_table"].assert_called_once_with(sentinel.entity_df)
     assert mocked_st.session_state.entity_df is sentinel.edited_df

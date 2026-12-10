@@ -289,7 +289,7 @@ def main(
                 autoload,
             )
             with st.expander("Advanced"):
-                render_analysis_param_input()
+                render_analysis_param_input(autoload)
 
     if "entity_df" in st.session_state:
         # Render editable table; save any user edits to session state

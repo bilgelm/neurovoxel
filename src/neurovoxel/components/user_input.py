@@ -133,8 +133,8 @@ def render_table_input(autoload: bool = False) -> bool:
     return valid_tabular
 
 
-def render_analysis_param_input() -> None:
-    """Input for analysis parameters."""
+def _render_bids_cache_input() -> None:
+    """Render and validate the optional cache path in manual mode."""
     st.session_state.setdefault(
         "bids_cache_input", st.session_state.paths.get("bids_cache") or ""
     )
@@ -143,8 +143,6 @@ def render_analysis_param_input() -> None:
         key="bids_cache_input",
     ).strip()
 
-    # Only an existing file is kept in session state, so only a valid path
-    # is passed to load_bids and saved to parameters.json.
     if bids_cache and Path(bids_cache).is_file():
         st.session_state.paths["bids_cache"] = bids_cache
     else:
@@ -154,6 +152,12 @@ def render_analysis_param_input() -> None:
                 f"Parquet cache file not found, it will not be used: "
                 f"{bids_cache}"
             )
+
+
+def render_analysis_param_input(autoload: bool = False) -> None:
+    """Input for analysis parameters."""
+    if not autoload:
+        _render_bids_cache_input()
 
     st.session_state.analysis["smoothing_fwhm"] = st.number_input(
         "Smoothing FWHM (mm) for isotropic Gaussian",
