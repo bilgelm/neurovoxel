@@ -3,7 +3,7 @@
 # pyright: reportMissingTypeStubs=false
 
 from pathlib import Path
-from typing import Any, NotRequired, TypedDict, cast
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 import numpy as np
 import pandas as pd
@@ -25,6 +25,9 @@ from neurovoxel.utils import (
     STANDARDIZATION_OPTS,
     ZERO_VOXEL_OPTS,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 MIN_N_OBS = 10  # minimum number of observations required for analysis
 
@@ -273,10 +276,11 @@ def prepare_y_mat(
     voxelwise_standardization: str = STANDARDIZATION_OPTS[0],
 ) -> np.typing.NDArray[Any]:
     """Exclude invalid voxels, update the masker, and standardize the data."""
-    y_mat = cast(
-        "np.typing.NDArray[Any]",
-        np.vstack(masker.fit_transform(lhs_values)),  # pyright: ignore[reportCallIssue, reportArgumentType, reportUnknownMemberType]
+    signals = cast(
+        "Sequence[np.typing.ArrayLike]",
+        masker.fit_transform(lhs_values),  # pyright: ignore[reportCallIssue, reportArgumentType, reportUnknownMemberType]
     )
+    y_mat = np.vstack(signals)
     exclude_col = np.isnan(y_mat).any(axis=0)  # pyright: ignore[reportUnknownArgumentType]
     if handle_zero_voxels == "exclude":
         # Exclude voxels (columns) where any observation is 0.
