@@ -13,6 +13,7 @@ all = [
     {ref="test"},
     {ref="mdlint"}
 ]
+audit = "uv audit --frozen"
 
 # run with `uv run poe app`
 app = "streamlit run src/neurovoxel/app.py"
