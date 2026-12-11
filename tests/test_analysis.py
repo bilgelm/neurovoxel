@@ -49,6 +49,7 @@ def test_get_masker_passes_arguments_to_masker(
     assert isinstance(result, FakeMultiNiftiMasker)
     assert calls.args == (mask_img,)
     assert calls.kwargs["smoothing_fwhm"] == SMOOTHING_FWHM
+    assert calls.kwargs["standardize"] is None
     assert calls.kwargs["n_jobs"] == n_jobs
     np.testing.assert_array_equal(
         calls.kwargs["target_affine"], np.eye(3) * vox_size
@@ -605,7 +606,10 @@ def make_preparation_inputs(
     shape = (y.shape[1], 2, 2)
     mask = np.zeros(shape, dtype=np.uint8)
     mask[:, 0, 0] = 1
-    masker = MultiNiftiMasker(mask_img=Nifti1Image(mask, np.eye(4)))
+    masker = MultiNiftiMasker(
+        mask_img=Nifti1Image(mask, np.eye(4)),
+        standardize=None,  # pyright: ignore[reportArgumentType]
+    )
     images: list[Nifti1Image] = []
     for row in y:
         data = np.zeros(shape)

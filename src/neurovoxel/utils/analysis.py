@@ -64,6 +64,7 @@ def get_masker(
     return MultiNiftiMasker(
         mask,
         smoothing_fwhm=smoothing_fwhm,
+        standardize=None,  # pyright: ignore[reportArgumentType]
         target_affine=np.eye(3) * vox_size,
         n_jobs=n_jobs,
     )

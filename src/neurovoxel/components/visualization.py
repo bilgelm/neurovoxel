@@ -3,6 +3,8 @@
 This module provides the UI components for visualizing results using Streamlit.
 """
 
+from html import escape
+
 import streamlit as st
 from pandas import Index
 
@@ -25,10 +27,14 @@ def render_visualization(inference_terms: Index) -> None:
                 stat="t",
                 bg_img=st.session_state.get("paths", {}).get("template"),  # pyright: ignore[reportArgumentType]
                 opacity=0.5,  # pyright: ignore[reportArgumentType]
-                title=f"t-stat for {variable}",  # pyright: ignore[reportArgumentType]
+                title=escape(f"t-stat for {variable}"),  # pyright: ignore[reportArgumentType]
             )
-            html_content = html_view.get_iframe()  # pyright: ignore[reportUnknownMemberType]
-            st.components.v1.html(html_content, width=650, height=250)  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+            st.iframe(
+                html_view.get_standalone(),  # pyright: ignore[reportUnknownMemberType]
+                width=650,
+                height=250,
+                alt=f"Interactive t-statistic map for {variable}",
+            )
 
         with right:
             p_thresh = 0.01

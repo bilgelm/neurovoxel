@@ -860,7 +860,7 @@ requires-dist = [
     { name = "nanslice", git = "https://github.com/bilgelm/nanslice.git" },
     { name = "nilearn", specifier = ">=0.13.0" },
     { name = "pybids", specifier = ">=0.19.0" },
-    { name = "streamlit", specifier = ">=1.50.0" },
+    { name = "streamlit", specifier = ">=1.65.0" },
 ]
 
 [package.metadata.requires-dev]
