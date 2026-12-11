@@ -1,6 +1,6 @@
 """Test analysis module."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -105,6 +105,8 @@ def test_run_query_aligns_rows_and_selects_inference_term(  # noqa: C901
     images = [FakeImage(subject) for subject in tbl["subject"]]
 
     class FakeMasker:
+        mask_img = None
+
         def fit_transform(self, paths: list[Path]) -> list[np.ndarray]:
             # Pretends to mask images and return their respective arrays.
             assert list(paths) == [tmp_path / image.path for image in images]
@@ -273,6 +275,8 @@ def test_run_query_selects_session(  # noqa: C901 # still don't fully understand
     }
 
     class FakeMasker:
+        mask_img = None
+
         def fit_transform(self, paths: list[Path]) -> np.ndarray:
             return np.array(
                 [
@@ -398,6 +402,8 @@ def test_run_query_too_few_observations(
     images = [FakeImage(subject) for subject in tbl["subject"]]
 
     class FakeMasker:
+        mask_img = None
+
         def fit_transform(self, paths: list[Path]) -> np.ndarray:
             assert list(paths) == [tmp_path / image.path for image in images]
             return np.array(
@@ -470,6 +476,8 @@ def test_run_query_beta_and_t_values(
         expected_beta /= np.std(y)
 
     class FakeMasker:
+        mask_img = None
+
         def fit_transform(self, _paths: object) -> np.ndarray:
             """Return a fresh image-data array for each call."""
             return y[:, None].copy()
@@ -599,6 +607,37 @@ def test_run_query_tfce_with_reduced_masker(tmp_path: Path) -> None:
 ###############################
 
 
+@pytest.mark.filterwarnings("error:imgs are being resampled:UserWarning")
+def test_preparation_resamples_to_analysis_grid(tmp_path: Path) -> None:
+    """Keep Nilearn's smoothed values and the full grid for reconstruction."""
+    mask_data = np.zeros((13, 13, 13), dtype=np.uint8)
+    mask_data[4:9, 4:9, 4:9] = 1
+    mask = Nifti1Image(mask_data, np.eye(4))
+    rng = np.random.default_rng(42)
+    source = Nifti1Image(rng.normal(size=mask.shape), np.eye(4))
+    source_path = tmp_path / "subject.nii.gz"
+    source.to_filename(source_path)  # pyright: ignore[reportUnknownMemberType]
+    masker = mod.get_masker(mask, smoothing_fwhm=5.0, vox_size=2.0, n_jobs=1)
+    masker.fit()  # pyright: ignore[reportUnknownMemberType]
+    with pytest.warns(UserWarning, match="imgs are being resampled"):
+        expected = cast(
+            "Sequence[np.typing.ArrayLike]",
+            masker.transform([source_path]),  # pyright: ignore[reportUnknownMemberType]
+        )
+
+    result = mod.prepare_y_mat(
+        np.array([source_path], dtype=object),
+        masker,
+        voxelwise_standardization="none",
+    )
+
+    np.testing.assert_allclose(result, np.vstack(expected))
+    stat_img = cast("Nifti1Image", masker.inverse_transform(result[0]))  # pyright: ignore[reportUnknownMemberType]
+    assert stat_img.shape == (7, 7, 7)
+    assert stat_img.affine is not None
+    np.testing.assert_allclose(stat_img.affine, np.diag([2, 2, 2, 1]))
+
+
 def make_preparation_inputs(
     y: np.ndarray,
 ) -> tuple[np.ndarray, MultiNiftiMasker]:
@@ -618,6 +657,9 @@ def make_preparation_inputs(
     return np.array(images, dtype=object), masker
 
 
+@pytest.mark.filterwarnings(
+    "error:.*Generation of a mask has been requested:UserWarning"
+)
 @pytest.mark.parametrize("zero_opt", ["include", "exclude"])
 @pytest.mark.parametrize("std_opt", ["none", "center", "scale"])
 def test_preparation_excludes_columns_and_preserves_mapping(
@@ -652,16 +694,15 @@ def test_nan_columns_excluded(
     """Drop NaN columns whenever they occur in the extracted matrix."""
     y = np.array([[1.0, np.nan, 3.0], [2.0, 4.0, 5.0]])
     images, masker = make_preparation_inputs(y)
-    masker.fit()  # pyright: ignore[reportUnknownMemberType]
     # Nilearn can replace NaNs during extraction; inject extracted NaNs to
     # exercise our filtering independently of its preprocessing behavior.
     calls: list[np.typing.ArrayLike] = []
 
-    def fake_fit_transform(values: np.typing.ArrayLike) -> np.ndarray:
+    def fake_transform(values: np.typing.ArrayLike) -> np.ndarray:
         calls.append(values)
         return y
 
-    monkeypatch.setattr(masker, "fit_transform", fake_fit_transform)
+    monkeypatch.setattr(masker, "transform", fake_transform)
     result = mod.prepare_y_mat(images, masker, zero_opt, std_opt)
     assert len(calls) == 1
     assert calls[0] is images
@@ -689,17 +730,16 @@ PrepareYMat = Callable[[np.ndarray, str, str], np.ndarray]
 
 @pytest.fixture
 def prepare_y_mat(monkeypatch: pytest.MonkeyPatch) -> PrepareYMat:
-    """Exercise extracted-matrix cases with a real fitted spatial masker."""
+    """Exercise extracted-matrix cases with a real spatial masker."""
 
     def prepare(y: np.ndarray, zero_opt: str, std_opt: str) -> np.ndarray:
         images, masker = make_preparation_inputs(y)
-        masker.fit()  # pyright: ignore[reportUnknownMemberType]
 
         # Preserve NaNs that Nilearn may otherwise replace during extraction.
-        def fake_fit_transform(_values: np.typing.ArrayLike) -> np.ndarray:
+        def fake_transform(_values: np.typing.ArrayLike) -> np.ndarray:
             return y.copy()
 
-        monkeypatch.setattr(masker, "fit_transform", fake_fit_transform)
+        monkeypatch.setattr(masker, "transform", fake_transform)
         return mod.prepare_y_mat(images, masker, zero_opt, std_opt)
 
     return prepare

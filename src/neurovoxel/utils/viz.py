@@ -90,13 +90,17 @@ def basic_interactive_viz(  # pyright: ignore[]
     masker: MultiNiftiMasker,
     term: str,
     stat: Literal[STAT_OPTIONS_LITERAL, P_OPTIONS_LITERAL] = "t",
-    **kwargs: dict[str, Any],
+    *,
+    black_bg: bool = True,
+    **kwargs: object,
 ) -> StatMapView:
     """Simple interactive visualization."""
     if stat in result:
         idx = result["tested_var_names"].index(term)
+        # Automatic background detection takes a median of masked data.
         return view_img(
             unmask(result[stat][idx, :], masker, 0),  # pyright: ignore[reportTypedDictNotRequiredAccess]
+            black_bg=black_bg,
             **kwargs,
         )
     msg = f"{stat} is not in results"

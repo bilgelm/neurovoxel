@@ -2,8 +2,9 @@
 
 # pyright: reportMissingTypeStubs=false
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 import numpy as np
 import pandas as pd
@@ -12,8 +13,17 @@ from formulaic import (
     Formula,
     model_matrix,  # pyright: ignore[reportUnknownVariableType]
 )
+from joblib import (
+    Parallel,
+    delayed,  # pyright: ignore[reportUnknownVariableType]
+)
 from nibabel.nifti1 import Nifti1Image
 from nilearn.glm import OLSModel
+from nilearn.image import (
+    crop_img,  # pyright: ignore[reportUnknownVariableType]
+    load_img,  # pyright: ignore[reportUnknownVariableType]
+    resample_img,  # pyright: ignore[reportUnknownVariableType]
+)
 from nilearn.maskers import MultiNiftiMasker
 from nilearn.mass_univariate import (
     permuted_ols,  # pyright: ignore[reportUnknownVariableType]
@@ -25,9 +35,6 @@ from neurovoxel.utils import (
     STANDARDIZATION_OPTS,
     ZERO_VOXEL_OPTS,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 MIN_N_OBS = 10  # minimum number of observations required for analysis
 
@@ -270,6 +277,60 @@ def run_query(  # noqa: PLR0913, PLR0915
     return res, tbl  # pyright: ignore[reportUnknownVariableType, reportReturnType]
 
 
+def _extract_on_analysis_grid(
+    source: str | Path | Nifti1Image,
+    masker: MultiNiftiMasker,
+    cropped_masker: MultiNiftiMasker,
+) -> np.typing.ArrayLike:
+    """Extract one observation, aligning it to the analysis grid if needed."""
+    image = load_img(source)
+    mask = cast("Nifti1Image", masker.mask_img_)  # pyright: ignore[reportUnknownMemberType]
+    if image.shape[:3] != mask.shape or not np.allclose(
+        np.asarray(image.affine), np.asarray(mask.affine)
+    ):
+        masker = cropped_masker
+        mask = cast("Nifti1Image", masker.mask_img_)  # pyright: ignore[reportUnknownMemberType]
+        image = cast(
+            "Nifti1Image",
+            resample_img(  # pyright: ignore[reportUnknownMemberType]
+                load_img(image, dtype=masker.dtype),  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+                target_affine=mask.affine,
+                target_shape=mask.shape,
+                interpolation="continuous",
+                copy=False,
+            ),
+        )
+    signals = cast(
+        "Sequence[np.typing.ArrayLike]",
+        masker.transform_imgs([image], n_jobs=1),  # pyright: ignore[reportUnknownMemberType]
+    )
+    return signals[0]
+
+
+def _extract_with_resampling(
+    sources: Sequence[str | Path | Nifti1Image], masker: MultiNiftiMasker
+) -> Sequence[np.typing.ArrayLike]:
+    """Reuse a cropped grid for interpolation and keep the full output mask."""
+    # Match Nilearn's padded crop before smoothing resampled images.
+    cropped_mask = cast("Nifti1Image", crop_img(masker.mask_img_))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    params = masker.get_params()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    params.update(  # pyright: ignore[reportUnknownMemberType]
+        mask_img=cropped_mask,
+        target_affine=None,
+        target_shape=None,
+        reports=False,
+    )
+    cropped_masker = MultiNiftiMasker(**params)  # pyright: ignore[reportUnknownArgumentType]
+    cropped_masker.fit()  # pyright: ignore[reportUnknownMemberType]
+    return cast(
+        "Sequence[np.typing.ArrayLike]",
+        Parallel(n_jobs=masker.n_jobs)(  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+            delayed(_extract_on_analysis_grid)(source, masker, cropped_masker)  # pyright: ignore[reportUnknownMemberType]
+            for source in sources
+        ),
+    )
+
+
 def prepare_y_mat(
     lhs_values: np.typing.ArrayLike,
     masker: MultiNiftiMasker,
@@ -277,11 +338,18 @@ def prepare_y_mat(
     voxelwise_standardization: str = STANDARDIZATION_OPTS[0],
 ) -> np.typing.NDArray[Any]:
     """Exclude invalid voxels, update the masker, and standardize the data."""
-    signals = cast(
-        "Sequence[np.typing.ArrayLike]",
-        masker.fit_transform(lhs_values),  # pyright: ignore[reportCallIssue, reportArgumentType, reportUnknownMemberType]
-    )
-    y_mat = np.vstack(signals)
+    if masker.mask_img is None:  # pyright: ignore[reportUnknownMemberType]
+        signals = masker.fit_transform(lhs_values)  # pyright: ignore[reportCallIssue, reportArgumentType, reportUnknownMemberType, reportUnknownVariableType]
+    else:
+        # Fit the supplied mask before passing data for signal extraction.
+        masker.fit()  # pyright: ignore[reportUnknownMemberType]
+        if masker.target_affine is None:  # pyright: ignore[reportUnknownMemberType]
+            signals = masker.transform(lhs_values)  # pyright: ignore[reportArgumentType, reportUnknownMemberType, reportUnknownVariableType]
+        else:
+            signals = _extract_with_resampling(
+                cast("Sequence[str | Path | Nifti1Image]", lhs_values), masker
+            )
+    y_mat = np.vstack(cast("Sequence[np.typing.ArrayLike]", signals))
     exclude_col = np.isnan(y_mat).any(axis=0)  # pyright: ignore[reportUnknownArgumentType]
     if handle_zero_voxels == "exclude":
         # Exclude voxels (columns) where any observation is 0.
