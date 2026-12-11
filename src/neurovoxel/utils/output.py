@@ -47,7 +47,7 @@ def parameter_output(
         "version": VERSION,
         "timestamp (UTC)": timestamp,
         "commit": commit,
-        "statistical maps in output folder": statistical_maps,
+        "statistical maps in Main_OLS_Results": statistical_maps,
         "tabular summary in output folder": tabular_summary,
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,

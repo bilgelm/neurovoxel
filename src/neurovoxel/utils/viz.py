@@ -176,12 +176,12 @@ def save_all_maps(
     result: dict[str, np.typing.NDArray[Any]],
     masker: MultiNiftiMasker,
     imgvar: str,
-) -> list[str]:
+) -> dict[str, list[str]]:
     """Save all stat maps."""
     testedvars = result["tested_var_names"]
     outputdir.mkdir(parents=True, exist_ok=True)
 
-    statistical_maps = []
+    statistical_maps = {}
 
     for stat in STAT_OPTIONS + P_OPTIONS:
         if stat in result:
@@ -197,8 +197,6 @@ def save_all_maps(
                 )
 
                 save_stat_map(filename, result, masker, idx, stat)
-                statistical_maps.append(
-                    filename.relative_to(outputdir).as_posix()
-                )
+                statistical_maps[testedvar] = filename.name
 
     return statistical_maps
