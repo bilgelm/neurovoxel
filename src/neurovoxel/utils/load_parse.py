@@ -6,31 +6,31 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
-
-import jsonschema
-import pandas as pd
-from bids2table.pybids import (
-    BIDSFile,
-    BIDSLayout,  # pyright: ignore[reportUnknownVariableType]
-)
-from formulaic import (
-    model_matrix,  # pyright: ignore[reportUnknownVariableType]
-)
 
 from neurovoxel.utils import SCHEMA
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pandas as pd
+    from bids2table.pybids import BIDSFile, BIDSLayout
+
 
 def load_config(config_file: Path) -> dict[str, Any]:
     """Load and validate a NeuroVoxel configuration file."""
+    import jsonschema  # noqa: PLC0415
+
     with config_file.open("r") as f:
         config = json.load(f)
 
     jsonschema.validate(config, SCHEMA)
+
+    analysis = config.get("analysis", {})
+    # JSON Schema also accepts integer-valued floats for integer fields.
+    for key in ("random_state", "cluster_extent"):
+        if key in analysis:
+            analysis[key] = int(analysis[key])
 
     return config
 
@@ -40,6 +40,10 @@ def load_bids(
     cache_path: Path | None = None,
 ) -> BIDSLayout:
     """Load BIDS dataset."""
+    from bids2table.pybids import (  # noqa: PLC0415
+        BIDSLayout,  # pyright: ignore[reportUnknownVariableType]
+    )
+
     return BIDSLayout(
         root=bids_root,  # bids_root/derivatives
         cache_path=cache_path,  # should be corresponding to derivatives
@@ -55,6 +59,8 @@ def parse_layout(layout: BIDSLayout) -> pd.DataFrame:
     Returns:
         DataFrame of image types.
     """
+    import pandas as pd  # noqa: PLC0415
+
     # list available imaging outcomes
     img_list: list[BIDSFile] = layout.get(extension=".nii.gz") + layout.get(
         extension=".nii"
@@ -120,6 +126,10 @@ def parse_query(
         if lhs not in allowed_lhs_values:
             msg = "Imaging outcome in query is invalid"
             raise ValueError(msg)
+        from formulaic import (  # noqa: PLC0415
+            model_matrix,  # pyright: ignore[reportUnknownVariableType]
+        )
+
         x_mat = model_matrix(rhs, rhs_df)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         return lhs, x_mat.columns  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 

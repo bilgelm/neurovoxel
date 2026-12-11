@@ -195,7 +195,7 @@ def test_render_table_input_valid(
     assert result is True
     assert mocked_st.session_state.paths["tabular"] == str(table_path)
     pd.testing.assert_frame_equal(
-        mocked_st.session_state.tbl,
+        mocked_st.session_state.source_tbl,
         expected_table,
     )
     mocked_st.error.assert_not_called()
@@ -329,6 +329,7 @@ def test_analysis_input_saves_initial_values(analysis_st: MagicMock) -> None:
         "handle_zero_voxels": mod.ZERO_VOXEL_OPTS[0],
         "handle_multiple_sessions": "first",
         "voxelwise_standardization": mod.STANDARDIZATION_OPTS[0],
+        "atlasreader": False,
     }
     assert analysis_st.session_state["bids_cache_input"] == ""
     analysis_st.columns.assert_not_called()
@@ -431,18 +432,18 @@ def test_analysis_input_session_warning(
 def test_analysis_input_atlasreader_conversions(analysis_st: MagicMock) -> None:
     """Verify cluster-size conversions between voxels and cubic millimeters."""
     state = analysis_st.session_state
-    state["space_verification"] = True
-    state["cluster_size_voxels"] = 2
-    state["cluster_size_mm3"] = 129.0
+    state.analysis["atlasreader"] = True
+    state["cluster_extent_voxels"] = 2
+    state["cluster_extent_mm3"] = 129.0
 
     mod.render_analysis_param_input()
 
     analysis_st.columns.assert_called_once_with(2)
     analysis_st.markdown.assert_called_once_with(
-        "Minimum cluster size for AtlasReader reporting"
+        "Minimum cluster extent for AtlasReader reporting"
     )
-    expected_cluster_size = 2
-    assert state["cluster_size_voxels"] == expected_cluster_size
+    expected_cluster_extent = 2
+    assert state["cluster_extent_voxels"] == expected_cluster_extent
 
     # Find the callbacks passed to the two cluster-size widgets.
     widget_arguments = {
@@ -451,15 +452,15 @@ def test_analysis_input_atlasreader_conversions(analysis_st: MagicMock) -> None:
     }
 
     # Default voxel size is 4 mm: each voxel occupies 4³ = 64 mm³.
-    widget_arguments["cluster_size_voxels"]["on_change"]()
-    expected_cluster_size_mm3 = 2 * 4**3
-    assert state["cluster_size_mm3"] == expected_cluster_size_mm3
+    widget_arguments["cluster_extent_voxels"]["on_change"]()
+    expected_cluster_extent_mm3 = 2 * 4**3
+    assert state["cluster_extent_mm3"] == expected_cluster_extent_mm3
 
     # 129 / 64 is rounded up to 3 voxels.
-    state["cluster_size_mm3"] = 129.0
-    widget_arguments["cluster_size_mm3"]["on_change"]()
-    expected_cluster_size_voxels = 3
-    assert state["cluster_size_voxels"] == expected_cluster_size_voxels
+    state["cluster_extent_mm3"] = 129.0
+    widget_arguments["cluster_extent_mm3"]["on_change"]()
+    expected_cluster_extent_voxels = 3
+    assert state["cluster_extent_voxels"] == expected_cluster_extent_voxels
 
 
 # Tests for render_outputdir_input
@@ -546,10 +547,21 @@ def test_outputdir_not_given(mocked_st: Mock) -> None:
     mocked_st.session_state.paths.pop("outputdir", None)
     mocked_st.empty.return_value.text_input.return_value = ""
 
-    result = mod.render_outputdir_input()
+    result = mod.render_outputdir_input(no_download_button=True)
 
     assert result is False
     mocked_st.write.assert_called_once_with("❗️ No output directory selected.")
+    mocked_st.error.assert_not_called()
+
+
+def test_download_mode_allows_missing_outputdir(mocked_st: Mock) -> None:
+    """Allow a missing output path when a ZIP download will be provided."""
+    mocked_st.empty.return_value.text_input.return_value = ""
+
+    result = mod.render_outputdir_input(no_download_button=False)
+
+    assert result is False
+    mocked_st.write.assert_not_called()
     mocked_st.error.assert_not_called()
 
 

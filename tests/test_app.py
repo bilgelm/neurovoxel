@@ -1,22 +1,53 @@
 """Test streamlit app."""
 
+import json
 import sys
+from io import BytesIO
 from pathlib import Path
+from subprocess import run
+from textwrap import dedent
 from unittest.mock import MagicMock, Mock, call, sentinel
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
 
 import neurovoxel.app as mod
+from neurovoxel.utils.load_parse import load_config
 
 
-def test_app_runs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test if streamlit app runs."""
-    # AppTest inherits pytest's argv; supply the app's arguments explicitly.
-    monkeypatch.setattr(sys, "argv", ["src/neurovoxel/app.py"])
-    app = AppTest.from_file("src/neurovoxel/app.py").run(timeout=30)
-    assert not app.exception
+def test_app_runs() -> None:
+    """Render the initial form in a fresh process without analysis imports."""
+    run(  # noqa: S603
+        [
+            sys.executable,
+            "-c",
+            dedent("""\
+                import sys
+
+                from streamlit.testing.v1 import AppTest
+
+                sys.argv[:] = ["src/neurovoxel/app.py"]
+                app = AppTest.from_file(sys.argv[0]).run(timeout=30)
+                assert not app.exception, list(app.exception)
+                assert app.text_input(key="bids_cache_input")
+                deferred = {
+                    "atlasreader",
+                    "bids2table",
+                    "formulaic",
+                    "nanslice",
+                    "neurovoxel.utils.analysis",
+                    "neurovoxel.utils.model_diagnostics",
+                    "neurovoxel.utils.output",
+                }
+                loaded = deferred.intersection(sys.modules)
+                assert not loaded, loaded
+                """),
+        ],
+        check=True,
+        timeout=60,
+    )
 
 
 def test_app_parses_streamlit_arguments(
@@ -24,7 +55,24 @@ def test_app_parses_streamlit_arguments(
 ) -> None:
     """Honor application flags even when a Streamlit script context exists."""
     config_file = tmp_path / "config.json"
-    mocked_load_config = Mock(return_value={})
+    initial_extent = 12
+    updated_extent = 15
+    voxel_size = 2.0
+    voxel_volume = voxel_size**3
+    config_file.write_text(
+        json.dumps(
+            {
+                "analysis": {
+                    "query": "image ~ age",
+                    "atlasreader": True,
+                    "cluster_extent": initial_extent,
+                    "voxel_size": voxel_size,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    mocked_load_config = Mock(wraps=load_config)
     mocked_bids_input = Mock(return_value=False)
     monkeypatch.setattr(
         "neurovoxel.utils.load_parse.load_config", mocked_load_config
@@ -50,6 +98,97 @@ def test_app_parses_streamlit_arguments(
     mocked_load_config.assert_called_once_with(config_file)
     mocked_bids_input.assert_called_once_with(True)  # noqa: FBT003
     assert "Session State" in [expander.label for expander in app.expander]
+    assert "bids_cache_input" not in {widget.key for widget in app.text_input}
+    assert [toast.value for toast in app.toast] == [
+        "Configuration file loaded and validated! Inputs will be pre-filled."
+    ]
+    query_input = app.text_input(key="query_input")
+    assert query_input.value == "image ~ age"
+    assert app.checkbox(key="atlasreader_input").value is True
+    assert app.number_input(key="cluster_extent_voxels").value == initial_extent
+    assert app.number_input(key="cluster_extent_mm3").value == (
+        initial_extent * voxel_volume
+    )
+
+    app.number_input(key="cluster_extent_voxels").set_value(
+        updated_extent
+    ).run()
+
+    assert not app.exception
+    assert app.number_input(key="cluster_extent_mm3").value == (
+        updated_extent * voxel_volume
+    )
+
+    app.text_input(key="query_input").set_value("image ~ group").run()
+
+    assert not app.exception
+    assert not app.toast
+    mocked_load_config.assert_called_once_with(config_file)
+    assert app.session_state["analysis"]["query"] == "image ~ group"
+    assert app.session_state["analysis"]["cluster_extent"] == updated_extent
+    assert app.checkbox(key="atlasreader_input").value is True
+
+    app.checkbox(key="atlasreader_input").uncheck().run()
+
+    assert not app.exception
+    assert app.session_state["analysis"]["atlasreader"] is False
+    mocked_load_config.assert_called_once_with(config_file)
+
+
+def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Reuse the loaded BIDS dataset until the selected source changes."""
+    mocked_load_bids = Mock(return_value=sentinel.layout)
+    monkeypatch.setattr(
+        "neurovoxel.utils.load_parse.load_bids", mocked_load_bids
+    )
+    monkeypatch.setattr(
+        "neurovoxel.utils.load_parse.parse_layout",
+        Mock(return_value=sentinel.entity_df),
+    )
+    monkeypatch.setattr(
+        "neurovoxel.components.data.render_entity_table",
+        Mock(return_value=sentinel.entity_df),
+    )
+    monkeypatch.setattr(sys, "argv", ["src/neurovoxel/app.py", "--autoload"])
+
+    app = AppTest.from_file("src/neurovoxel/app.py", default_timeout=30)
+    cache_path = tmp_path / "cache.parquet"
+    cache_path.touch()
+    app.session_state["paths"] = {
+        "bids_root": str(tmp_path),
+        "bids_cache": str(cache_path),
+    }
+    app.run()
+
+    assert not app.exception
+    assert "bids_cache_input" not in {widget.key for widget in app.text_input}
+    assert [toast.value for toast in app.toast] == [
+        "BIDS dataset loaded successfully!"
+    ]
+
+    app.checkbox(key="atlasreader_input").check().run()
+
+    assert not app.exception
+    assert not app.toast
+    mocked_load_bids.assert_called_once_with(
+        bids_root=tmp_path, cache_path=cache_path
+    )
+
+    new_root = tmp_path / "new_dataset"
+    new_root.mkdir()
+    app.session_state["paths"]["bids_root"] = str(new_root)
+    app.run()
+
+    assert not app.exception
+    assert [toast.value for toast in app.toast] == [
+        "BIDS dataset loaded successfully!"
+    ]
+    assert mocked_load_bids.call_args_list == [
+        call(bids_root=tmp_path, cache_path=cache_path),
+        call(bids_root=new_root, cache_path=cache_path),
+    ]
 
 
 # Test for _load_dataset function
@@ -126,7 +265,7 @@ def test_handle_query(
     state.get.return_value = state.analysis
     state.__contains__.return_value = has_entity_df
     state.entity_df["name"].tolist.return_value = ["subject", "session"]
-    state.tbl = sentinel.table
+    state.source_tbl = sentinel.source_table
 
     mocked_parse_query: Mock = Mock(
         return_value=("subject", sentinel.rhs),
@@ -150,7 +289,7 @@ def test_handle_query(
         mocked_parse_query.assert_called_once_with(
             query,
             ["subject", "session"],
-            sentinel.table,
+            sentinel.source_table,
         )
         mocked_render.assert_called_once_with(sentinel.rhs)
         assert result == ("subject", sentinel.rhs)
@@ -163,33 +302,43 @@ def test_handle_query(
 # Test for _save_analysis_results function
 
 
+@pytest.mark.parametrize("has_diagnostics", [False, True])
 @pytest.mark.parametrize(
-    ("valid_outputdir", "verify_space"),
+    ("valid_outputdir", "run_atlasreader", "no_download_button"),
     [
-        (False, False),
-        (True, False),
-        (True, True),
+        (False, False, False),
+        (False, True, False),
+        (True, False, True),
+        (True, True, True),
     ],
 )
-def test_save_analysis_results(  # noqa: PLR0915
+def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     valid_outputdir: bool,
-    verify_space: bool,
+    run_atlasreader: bool,
+    no_download_button: bool,
+    has_diagnostics: bool,
 ) -> None:
-    """Verify results rendering and optional saving.
+    """Verify ZIP download by default and direct saving in output mode.
 
-    A valid output directory enables saving maps, the table, and parameters.
-    Space verification additionally generates and records atlas output.
+    Output mode saves files to the selected directory without a download.
+    Default mode packages all generated files for download.
     Saving must preserve inference terms in the original session state.
     """
     lhs: str = "subject"
-    statistical_maps: list[str] = ["effect.nii.gz", "statistic.nii.gz"]
+    contrasts = ["subject_contrast-term_a", "subject_contrast-term_b"]
+    t_maps = [f"{contrast}_stat-t_map.nii.gz" for contrast in contrasts]
+    statistical_maps = [
+        *(f"{contrast}_stat-beta_map.nii.gz" for contrast in contrasts),
+        *t_maps,
+    ]
     paths: dict[str, str] = {"outputdir": str(tmp_path)}
     analysis: dict[str, object] = {
         "query": "test query",
-        "inference_terms": ["term_a"],
-        "cluster_size": 10,
+        "inference_terms": ["term_a", "term_b"],
+        "cluster_extent": 10,
+        "atlasreader": run_atlasreader,
     }
 
     mocked_st: MagicMock = MagicMock()
@@ -197,100 +346,222 @@ def test_save_analysis_results(  # noqa: PLR0915
     state.paths = paths
     state.get.return_value = paths
     state.analysis = analysis.copy()
-    state.result = sentinel.result
+    state.result = {
+        "r_square": np.array([0.25, 0.75] if has_diagnostics else [np.nan]),
+        "f_stat": np.array([np.nan]),
+        "f_pvalues": np.array([np.nan]),
+    }
     state.masker = sentinel.masker
-    state.space_verification_input = verify_space
-    state.tbl.describe.return_value = sentinel.summary_stats
+    state.results_tbl = MagicMock()
+    state.results_tbl.describe.return_value = sentinel.summary_stats
+    state.results_tbl.to_csv.return_value = "column\nvalue\n"
+    for filename in statistical_maps:
+        (tmp_path / filename).write_text("map data", encoding="utf-8")
 
     mocked_runner: Mock = Mock()
     mocked_visualization: Mock = Mock()
-    mocked_save_maps: Mock = Mock(return_value=statistical_maps)
+
+    def save_maps(
+        outputdir: Path,
+        result: object,  # noqa: ARG001
+        masker: object,  # noqa: ARG001
+        imgvar: str,  # noqa: ARG001
+    ) -> list[str]:
+        """Create mock map files in whichever output directory is used."""
+        for filename in statistical_maps:
+            (outputdir / filename).write_text("map data", encoding="utf-8")
+        return statistical_maps
+
+    mocked_save_maps: Mock = Mock(side_effect=save_maps)
     mocked_parameter_output: Mock = Mock(
-        return_value=sentinel.output_parameters,
+        return_value={"test": "value"},
     )
-    mocked_save_parameters: Mock = Mock()
+
+    def save_parameters(filename: Path, data: object) -> None:  # noqa: ARG001
+        filename.write_text("parameters", encoding="utf-8")
+
+    mocked_save_parameters: Mock = Mock(side_effect=save_parameters)
+
+    def save_csv(filename: Path, *, index: bool) -> str:  # noqa: ARG001
+        filename.write_text("column\nvalue\n", encoding="utf-8")
+        return "column\nvalue\n"
+
+    state.results_tbl.to_csv.side_effect = save_csv
 
     def create_atlas_output(
-        statistical_map: Path,  # noqa: ARG001
+        statistical_map: Path,
         *,
         cluster_extent: int,  # noqa: ARG001
         outdir: Path,
     ) -> None:
         """Simulate atlas generation by writing an output file."""
         (outdir / "clusters.csv").write_text(
-            "cluster,label\n1,example\n",
+            statistical_map.name,
             encoding="utf-8",
         )
 
     mocked_create_output: Mock = Mock(side_effect=create_atlas_output)
+    pdf_data = b"%PDF-1.4\n"
+
+    def save_diagnostics(*, output_path: Path, **_kwargs: object) -> None:
+        output_path.write_bytes(pdf_data)
+
+    mocked_diagnostics = Mock(side_effect=save_diagnostics)
 
     monkeypatch.setattr(mod, "st", mocked_st)
-    monkeypatch.setattr(mod, "render_model_runner", mocked_runner)
-    monkeypatch.setattr(mod, "render_visualization", mocked_visualization)
-    monkeypatch.setattr(mod, "save_all_maps", mocked_save_maps)
-    monkeypatch.setattr(mod, "create_output", mocked_create_output)
-    monkeypatch.setattr(mod, "parameter_output", mocked_parameter_output)
-    monkeypatch.setattr(mod, "save_parameters", mocked_save_parameters)
-
-    mod._save_analysis_results(lhs, valid_outputdir)  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
-
-    # Results are always rendered.
-    mocked_runner.assert_called_once_with(lhs)
-    mocked_st.subheader.assert_called_once_with("Results")
-    state.tbl.describe.assert_called_once_with()
-    mocked_st.dataframe.assert_called_once_with(
-        sentinel.summary_stats,
-        width="content",
+    monkeypatch.setattr(
+        "neurovoxel.components.model_runner.render_model_runner", mocked_runner
     )
-    mocked_visualization.assert_called_once_with(["term_a"])
+    monkeypatch.setattr(
+        "neurovoxel.components.visualization.render_visualization",
+        mocked_visualization,
+    )
+    monkeypatch.setattr("neurovoxel.utils.viz.save_all_maps", mocked_save_maps)
+    monkeypatch.setattr("atlasreader.create_output", mocked_create_output)
+    monkeypatch.setattr(
+        "neurovoxel.utils.output.parameter_output", mocked_parameter_output
+    )
+    monkeypatch.setattr(
+        "neurovoxel.utils.output.save_parameters", mocked_save_parameters
+    )
+    monkeypatch.setattr(
+        "neurovoxel.utils.model_diagnostics.generate_ols_results_pdf",
+        mocked_diagnostics,
+    )
+
+    mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+        lhs,
+        valid_outputdir,
+        no_download_button,
+    )
+
+    mocked_runner.assert_called_once_with(lhs)
+    mocked_st.subheader.assert_not_called()
+    mocked_st.dataframe.assert_not_called()
+    mocked_visualization.assert_not_called()
+    state.results_tbl.describe.assert_not_called()
 
     # Removing inference terms from the saved copy must not alter state.
     assert state.analysis == analysis
 
-    if not valid_outputdir:
-        mocked_save_maps.assert_not_called()
-        mocked_create_output.assert_not_called()
-        state.tbl.to_csv.assert_not_called()
-        mocked_parameter_output.assert_not_called()
-        mocked_save_parameters.assert_not_called()
-        return
-
-    mocked_save_maps.assert_called_once_with(
-        tmp_path,
-        sentinel.result,
-        sentinel.masker,
-        lhs,
-    )
-    state.tbl.to_csv.assert_called_once_with(
-        tmp_path / "tbl.csv",
+    mocked_save_maps.assert_called_once()
+    output_path = mocked_save_maps.call_args.args[0]
+    if valid_outputdir:
+        mocked_save_maps.assert_called_once_with(
+            tmp_path,
+            state.result,
+            sentinel.masker,
+            lhs,
+        )
+    else:
+        assert mocked_save_maps.call_args.args[0] != tmp_path
+    state.results_tbl.to_csv.assert_called_once_with(
+        output_path / "tbl.csv",
         index=False,
     )
 
     expected_atlas_output: list[str] | None = None
+    expected_reports: dict[str, bytes] = {}
+    atlas_output_path = output_path / "atlasreader_output"
 
-    if verify_space:
-        atlas_output_path: Path = tmp_path / "atlasreader_output"
-        assert atlas_output_path.is_dir()
-        mocked_create_output.assert_called_once_with(
-            tmp_path / "statistic.nii.gz",
-            cluster_extent=10,
-            outdir=atlas_output_path,
-        )
-        expected_atlas_output = ["clusters.csv"]
+    if run_atlasreader:
+        assert mocked_create_output.call_args_list == [
+            call(
+                output_path / map_name,
+                cluster_extent=10,
+                outdir=atlas_output_path / contrast,
+            )
+            for contrast, map_name in zip(contrasts, t_maps, strict=True)
+        ]
+        expected_atlas_output = [
+            f"{contrast}/clusters.csv" for contrast in contrasts
+        ]
+        expected_reports = {
+            f"atlasreader_output/{filename}": map_name.encode()
+            for filename, map_name in zip(
+                expected_atlas_output, t_maps, strict=True
+            )
+        }
     else:
         mocked_create_output.assert_not_called()
-        assert not (tmp_path / "atlasreader_output").exists()
+        assert not atlas_output_path.exists()
 
+    expected_paths = paths.copy()
+    if not no_download_button:
+        expected_paths.pop("outputdir")
     mocked_parameter_output.assert_called_once_with(
-        paths,
-        {"query": "test query", "cluster_size": 10},
+        expected_paths,
+        {
+            "query": "test query",
+            "cluster_extent": 10,
+            "atlasreader": run_atlasreader,
+        },
         statistical_maps,
         "tbl.csv",
         expected_atlas_output,
     )
     mocked_save_parameters.assert_called_once_with(
-        tmp_path / "parameters.json",
-        sentinel.output_parameters,
+        output_path / "parameters.json",
+        {"test": "value"},
+    )
+
+    report_name = "ols_results.pdf"
+    assert mocked_diagnostics.call_count == int(has_diagnostics)
+
+    if no_download_button:
+        mocked_st.download_button.assert_not_called()
+        assert (tmp_path / report_name).exists() == has_diagnostics
+        assert {
+            file_path.relative_to(tmp_path).as_posix(): file_path.read_bytes()
+            for file_path in atlas_output_path.glob("*/clusters.csv")
+        } == expected_reports
+    else:
+        with ZipFile(BytesIO(state.download_data)) as archive:
+            archive_names = archive.namelist()
+            assert "parameters.json" in archive_names
+            assert "tbl.csv" in archive_names
+            assert set(statistical_maps).issubset(archive_names)
+            assert (report_name in archive_names) == has_diagnostics
+            if has_diagnostics:
+                assert archive.read(report_name) == pdf_data
+            assert {
+                name: archive.read(name)
+                for name in archive_names
+                if name.startswith("atlasreader_output/")
+            } == expected_reports
+
+
+def test_render_analysis_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Render persisted result views and provide the cached ZIP download."""
+    mocked_st: MagicMock = MagicMock()
+    mocked_st.session_state.analysis = {"inference_terms": ["term_a"]}
+    mocked_st.session_state.get.return_value = b"cached zip"
+    mocked_st.session_state.results_tbl.describe.return_value = (
+        sentinel.summary_stats
+    )
+    mocked_visualization: Mock = Mock()
+
+    monkeypatch.setattr(mod, "st", mocked_st)
+    monkeypatch.setattr(
+        "neurovoxel.components.visualization.render_visualization",
+        mocked_visualization,
+    )
+
+    mod._render_analysis_results()  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+
+    mocked_st.subheader.assert_called_once_with("Results")
+    mocked_st.session_state.results_tbl.describe.assert_called_once_with()
+    mocked_st.dataframe.assert_called_once_with(
+        sentinel.summary_stats,
+        width="content",
+    )
+    mocked_visualization.assert_called_once_with(["term_a"])
+    mocked_st.download_button.assert_called_once_with(
+        label="Download results",
+        data=b"cached zip",
+        file_name="neurovoxel_results.zip",
+        mime="application/zip",
+        on_click="ignore",
     )
 
 
@@ -310,6 +581,21 @@ def app_mocks(
     state.analysis = {}
     state.entity_df = sentinel.entity_df
     state.__contains__.return_value = True
+
+    def get_state_value(
+        key: str,
+        default: object | None = None,
+    ) -> object | None:
+        """Emulate dictionary-style lookup on mocked session state."""
+        if key == "paths":
+            return state.paths
+        if key == "analysis":
+            return state.analysis
+        if key == "analysis_complete":
+            return getattr(state, "analysis_complete", default)
+        return default
+
+    state.get.side_effect = get_state_value
 
     def click_enabled_button(
         label: str,  # noqa: ARG001
@@ -333,8 +619,8 @@ def app_mocks(
         "render_entity_table",
         "_handle_query",
         "_save_analysis_results",
+        "_render_analysis_results",
         "render_footer",
-        "generate_ols_results_pdf",
     )
     helpers: dict[str, Mock] = {name: Mock() for name in helper_names}
 
@@ -354,12 +640,14 @@ def app_mocks(
 @pytest.mark.parametrize("autoload", [False, True])
 @pytest.mark.parametrize("use_config", [False, True])
 @pytest.mark.parametrize("debug", [False, True])
-def test_main_success(
+@pytest.mark.parametrize("no_download_button", [False, True])
+def test_main_success(  # noqa: PLR0913
     app_mocks: tuple[MagicMock, dict[str, Mock]],
     tmp_path: Path,
     autoload: bool,
     use_config: bool,
     debug: bool,
+    no_download_button: bool,
 ) -> None:
     """Verify configuration, UI rendering, loading,.
 
@@ -376,18 +664,13 @@ def test_main_success(
     }
     helpers["load_config"].return_value = config
 
-    mocked_st.session_state.paths["outputdir"] = str(tmp_path)
-
-    mocked_st.session_state.result = {
-        "r_square": np.array([0.25, 0.75], dtype=np.float64),
-        "f_stat": np.array([2.0, 3.0], dtype=np.float64),
-        "f_pvalues": np.array([0.1, 0.05], dtype=np.float64),
-    }
+    mocked_st.session_state.paths.update(config["paths"])
 
     mod.main(
         config_file=config_file,
         autoload=autoload,
         debug=debug,
+        no_download_button=no_download_button,
     )
 
     mocked_st.set_page_config.assert_called_once_with(
@@ -409,7 +692,13 @@ def test_main_success(
     helpers["render_bids_input"].assert_called_once_with(autoload)
     helpers["_load_dataset"].assert_called_once_with()
     helpers["render_table_input"].assert_called_once_with(autoload)
-    helpers["render_outputdir_input"].assert_called_once_with(autoload)
+    if no_download_button:
+        helpers["render_outputdir_input"].assert_called_once_with(
+            autoload,
+            no_download_button=True,
+        )
+    else:
+        helpers["render_outputdir_input"].assert_not_called()
     helpers["render_template_input"].assert_has_calls(
         [
             call("Brain template image", "template", autoload),
@@ -420,7 +709,7 @@ def test_main_success(
             ),
         ]
     )
-    helpers["render_analysis_param_input"].assert_called_once_with()
+    helpers["render_analysis_param_input"].assert_called_once_with(autoload)
 
     helpers["render_entity_table"].assert_called_once_with(sentinel.entity_df)
     assert mocked_st.session_state.entity_df is sentinel.edited_df
@@ -429,7 +718,11 @@ def test_main_success(
 
     helpers["_save_analysis_results"].assert_called_once_with(
         "subject",
-        valid_outputdir=True,
+        valid_outputdir=no_download_button,
+        no_download_button=no_download_button,
+    )
+    helpers["_render_analysis_results"].assert_called_once_with(
+        no_download_button=no_download_button,
     )
     helpers["render_footer"].assert_called_once_with()
 
