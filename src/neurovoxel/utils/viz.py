@@ -4,7 +4,7 @@
 
 from pathlib import Path
 from re import sub
-from typing import Any, Literal, cast, get_args
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 import numpy as np
 from nanslice import Layer
@@ -20,6 +20,9 @@ from nilearn.plotting.displays._slicers import OrthoSlicer
 from nilearn.plotting.html_stat_map import StatMapView
 
 from neurovoxel.utils.analysis import PermutedOLSResult
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
 
 # see: https://nilearn.github.io/stable/modules/generated/nilearn.mass_univariate.permuted_ols.html # noqa: E501
 STAT_OPTIONS_LITERAL = Literal[
@@ -109,8 +112,8 @@ def nanslice_overlay(  # noqa: PLR0913
     p_thresh: float = 0.05,
     cmap: str = "RdYlBu_r",
     title: str = "Beta overlay",
-) -> None:
-    """Dual-coded visualization.
+) -> "Figure":
+    """Return a dual-coded Matplotlib figure.
 
     Visualize beta coefficients as overlay, alpha controlled by t-statistics,
     contours from -log10 p-values (e.g., logp_max_t).
