@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
 [tool.poe.tasks]
 # run with eg `uv run poe format`
 format = "ruff format"
@@ -13,6 +17,7 @@ all = [
     {ref="test"},
     {ref="mdlint"}
 ]
+audit = "uv audit --frozen"
 
 # run with `uv run poe app`
 app = "streamlit run src/neurovoxel/app.py"
@@ -23,7 +28,7 @@ app = "streamlit run src/neurovoxel/app.py"
 
 [project]
 name = "NeuroVoxel"
-version = "0.1.0"
+dynamic = ["version"]
 description = ""
 readme = "README.md"
 authors = [
@@ -32,18 +37,17 @@ authors = [
 
 requires-python = "~=3.13.0"
 dependencies = [
-    "atlasreader>=0.3.2",
+    "atlasreader>=0.3.3.dev27",
     "bids2table[pybids]>=2.3.1",
     "bidsschematools>=1.0.14",
     "click>=8.2.1",
     "formulaic>=1.2.0",
-    "importlib>=1.0.4",
+    "joblib>=1.2.0",
     "jsonschema>=4.25.0",
     "nanslice>=1.1",
-    "nilearn>=0.12.0",
+    "nilearn>=0.13.0",
     "pybids>=0.19.0",
-    "setuptools<81",
-    "streamlit>=1.50.0",
+    "streamlit>=1.65.0",
 ]
 
 [dependency-groups]
@@ -63,10 +67,14 @@ package = true
 
 [tool.uv.sources]
 nanslice = { git = "https://github.com/bilgelm/nanslice.git" }
+atlasreader = { git = "https://github.com/miykael/atlasreader.git" }
 
 [project.scripts]
 neurovoxel = "neurovoxel.cli:main"
 neurovoxel-app = "neurovoxel.cli:run_app"
+
+[tool.hatch.version]
+source = "vcs"
 
 [tool.ruff]
 target-version = "py313"

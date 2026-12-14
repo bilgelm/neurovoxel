@@ -20,11 +20,15 @@ if TYPE_CHECKING:
 
 def render_bids_input(autoload: bool = False) -> bool:
     """Get BIDS directory path and config file (optional)."""
+    configured_root = st.session_state.paths.get("bids_root")
+    if autoload and configured_root and Path(configured_root).is_dir():
+        return True
+
     # Use a text input for the BIDS root directory path
     bids_root_box = st.empty()
     bids_root = bids_root_box.text_input(
         "BIDS derivatives directory",
-        value=st.session_state.paths.get("bids_root"),
+        value=configured_root,
         key="bids_root_input",
     )
 

@@ -12,8 +12,26 @@ from typing import Any
 
 VERSION = version("Neurovoxel")
 timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
-commit = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()  # noqa: S607
 packages = {dist.metadata["Name"]: dist.version for dist in distributions()}
+
+
+def _checkout_commit() -> str | None:
+    """Return the source checkout commit when Git metadata is available."""
+    root = Path(__file__).resolve().parents[3]
+    if not (root / ".git").exists():
+        return None
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],  # noqa: S607
+            cwd=root,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+commit = _checkout_commit()
 
 
 def save_parameters(

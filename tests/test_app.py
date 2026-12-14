@@ -16,6 +16,8 @@ from streamlit.testing.v1 import AppTest
 import neurovoxel.app as mod
 from neurovoxel.utils.load_parse import load_config
 
+APP_SCRIPT = Path(mod.__file__).resolve()
+
 
 def test_app_runs() -> None:
     """Render the initial form in a fresh process without analysis imports."""
@@ -28,7 +30,7 @@ def test_app_runs() -> None:
 
                 from streamlit.testing.v1 import AppTest
 
-                sys.argv[:] = ["src/neurovoxel/app.py"]
+                sys.argv[:] = sys.argv[1:]
                 app = AppTest.from_file(sys.argv[0]).run(timeout=30)
                 assert not app.exception, list(app.exception)
                 assert app.text_input(key="bids_cache_input")
@@ -44,6 +46,7 @@ def test_app_runs() -> None:
                 loaded = deferred.intersection(sys.modules)
                 assert not loaded, loaded
                 """),
+            str(APP_SCRIPT),
         ],
         check=True,
         timeout=60,
@@ -84,7 +87,7 @@ def test_app_parses_streamlit_arguments(
         sys,
         "argv",
         [
-            "src/neurovoxel/app.py",
+            str(APP_SCRIPT),
             "--config-file",
             str(config_file),
             "--autoload",
@@ -92,7 +95,7 @@ def test_app_parses_streamlit_arguments(
         ],
     )
 
-    app = AppTest.from_file("src/neurovoxel/app.py").run(timeout=30)
+    app = AppTest.from_file(APP_SCRIPT).run(timeout=30)
 
     assert not app.exception
     mocked_load_config.assert_called_once_with(config_file)
@@ -151,9 +154,9 @@ def test_app_does_not_autoload_the_same_dataset_on_widget_reruns(
         "neurovoxel.components.data.render_entity_table",
         Mock(return_value=sentinel.entity_df),
     )
-    monkeypatch.setattr(sys, "argv", ["src/neurovoxel/app.py", "--autoload"])
+    monkeypatch.setattr(sys, "argv", [str(APP_SCRIPT), "--autoload"])
 
-    app = AppTest.from_file("src/neurovoxel/app.py", default_timeout=30)
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=30)
     cache_path = tmp_path / "cache.parquet"
     cache_path.touch()
     app.session_state["paths"] = {
