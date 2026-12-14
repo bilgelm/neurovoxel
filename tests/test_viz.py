@@ -178,10 +178,32 @@ def test_basic_interactive_viz(monkeypatch: pytest.MonkeyPatch) -> None:
     assert unmask_mock.call_args.args[1] is masker
     view_mock.assert_called_once_with(
         image,
+        black_bg=True,
         title={"title": "Sex effect"},
         opacity={"opacity": 0.5},
     )
     assert actual_view is expected_view
+
+
+@pytest.mark.filterwarnings("error:Warning.*partition.*MaskedArray:UserWarning")
+def test_basic_interactive_viz_with_template() -> None:
+    """Render with a template containing masked background voxels."""
+    template = np.zeros((7, 7, 7))
+    template[2:5, 2:5, 2:5] = np.linspace(1, 2, 27).reshape(3, 3, 3)
+    affine = np.eye(4)
+    bg_img = Nifti1Image(template, affine)
+    masker = MultiNiftiMasker(
+        mask_img=Nifti1Image((template > 0).astype(np.uint8), affine)
+    )
+    masker.fit()  # pyright: ignore[reportUnknownMemberType]
+    result = cast(
+        "mod.PermutedOLSResult",
+        {"tested_var_names": ["age"], "t": np.linspace(1, 3, 27)[None, :]},
+    )
+
+    view = mod.basic_interactive_viz(result, masker, "age", bg_img=bg_img)
+
+    assert isinstance(view, StatMapView)
 
 
 def test_basic_interactive_viz_missing_statistic(

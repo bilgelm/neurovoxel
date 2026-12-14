@@ -30,8 +30,8 @@ def test_render_visualization(
     )
 
     views = [MagicMock(), MagicMock()]
-    views[0].get_iframe.return_value = "<iframe>age</iframe>"
-    views[1].get_iframe.return_value = "<iframe>sex</iframe>"
+    views[0].get_standalone.return_value = "<html>age</html>"
+    views[1].get_standalone.return_value = "<html>sex</html>"
 
     figures = [object(), object()]
     interactive_viz = MagicMock(side_effect=views)
@@ -58,11 +58,16 @@ def test_render_visualization(
     ]
 
     for view in views:
-        view.get_iframe.assert_called_once_with()
+        view.get_standalone.assert_called_once_with()
 
-    assert fake_st.components.v1.html.call_args_list == [
-        call("<iframe>age</iframe>", width=650, height=250),
-        call("<iframe>sex</iframe>", width=650, height=250),
+    assert fake_st.iframe.call_args_list == [
+        call(
+            f"<html>{term}</html>",
+            width=650,
+            height=250,
+            alt=f"Interactive t-statistic map for {term}",
+        )
+        for term in terms
     ]
 
     assert overlay.call_args_list == [
@@ -100,5 +105,5 @@ def test_render_visualization_no_terms(monkeypatch: pytest.MonkeyPatch) -> None:
 
     interactive_viz.assert_not_called()
     overlay.assert_not_called()
-    fake_st.components.v1.html.assert_not_called()
+    fake_st.iframe.assert_not_called()
     fake_st.pyplot.assert_not_called()
