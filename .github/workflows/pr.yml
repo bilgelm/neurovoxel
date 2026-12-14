@@ -23,3 +23,4 @@ jobs:
       - run: uv run poe typecheck          # typecheck
       - run: uv run poe test               # run tests
       - run: uv run poe mdlint             # markdown linting
+      - run: uv run poe audit
