@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
 [tool.poe.tasks]
 # run with eg `uv run poe format`
 format = "ruff format"
@@ -24,7 +28,7 @@ app = "streamlit run src/neurovoxel/app.py"
 
 [project]
 name = "NeuroVoxel"
-version = "0.1.0"
+dynamic = ["version"]
 description = ""
 readme = "README.md"
 authors = [
@@ -68,6 +72,9 @@ atlasreader = { git = "https://github.com/miykael/atlasreader.git" }
 [project.scripts]
 neurovoxel = "neurovoxel.cli:main"
 neurovoxel-app = "neurovoxel.cli:run_app"
+
+[tool.hatch.version]
+source = "vcs"
 
 [tool.ruff]
 target-version = "py313"

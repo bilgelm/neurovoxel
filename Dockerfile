@@ -4,8 +4,10 @@
 # Stage 1: Build dependencies
 ##############################
 FROM python:3.13-slim-bookworm AS deps
-ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy
+ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 
 # Install uv (static binaries)
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
@@ -15,7 +17,12 @@ COPY pyproject.toml uv.lock ./
 
 # Cache uv downloads so rebuilds reuse wheels
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen
+    uv sync --frozen --no-install-project
+
+# Build the package with the full checkout available for version discovery
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=.,target=/checkout \
+    uv sync --project /checkout --frozen --no-editable
 
 ##############################
 # Stage 2: Runtime
@@ -29,8 +36,9 @@ RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 # Bring the prebuilt virtual environment
 COPY --from=deps /app/.venv ./.venv
 
-# Copy your runtime code (avoid tests, etc. via .dockerignore)
+# Copy the files used by the Streamlit entry point
 COPY src ./src
+COPY assets ./assets
 COPY .streamlit ./.streamlit
 COPY pyproject.toml uv.lock README.md ./
 
