@@ -84,6 +84,7 @@ def test_render_model_runner(
         },
         analysis=analysis,
         tbl=input_tbl,
+        source_tbl=input_tbl,
     )
 
     spinner = MagicMock()
@@ -114,7 +115,8 @@ def test_render_model_runner(
     assert args[0] == "gm ~ age"
     assert args[1] == tmp_path
     assert args[2] == ["age"]
-    assert args[3] is input_tbl
+    assert args[3] is not input_tbl
+    pd.testing.assert_frame_equal(args[3], input_tbl)
     assert args[4] is images
     assert args[5] is sentinel.masker
 
@@ -130,7 +132,8 @@ def test_render_model_runner(
     # Save the analysis outputs into session state.
     assert state.masker is sentinel.masker
     assert state.result is sentinel.result
-    assert state.tbl is output_tbl
+    assert state.source_tbl is input_tbl
+    assert state.results_tbl is output_tbl
     assert returned is None
 
     spinner.assert_called_once_with("Running analysis...")

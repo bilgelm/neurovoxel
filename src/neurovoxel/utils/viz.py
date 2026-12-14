@@ -177,16 +177,29 @@ def save_all_maps(
     masker: MultiNiftiMasker,
     imgvar: str,
 ) -> dict[str, list[str]]:
-    """Save all stat maps."""
+    """Save stat maps and group their relative paths by tested variable."""
     testedvars = result["tested_var_names"]
     outputdir.mkdir(parents=True, exist_ok=True)
 
-    statistical_maps = {}
+    # Distinct formula terms can sanitize to the same filename component.
+    filename_terms: list[str] = []
+    used_terms: set[str] = set()
+    for term in testedvars:
+        base = sub(r"[^\w]|_", "", term)
+        filename_term = base
+        suffix = 2
+        while filename_term in used_terms:
+            filename_term = f"{base}_{suffix}"
+            suffix += 1
+        filename_terms.append(filename_term)
+        used_terms.add(filename_term)
+
+    statistical_maps: dict[str, list[str]] = {}
 
     for stat in STAT_OPTIONS + P_OPTIONS:
         if stat in result:
             for idx in range(result[stat].shape[0]):
-                testedvar = sub(r"[^\w]|_", "", testedvars[idx])
+                testedvar = filename_terms[idx]
                 stt = stat.replace("_", "")
                 variable_outputdir = outputdir / testedvar
                 variable_outputdir.mkdir(parents=True, exist_ok=True)
@@ -197,6 +210,8 @@ def save_all_maps(
                 )
 
                 save_stat_map(filename, result, masker, idx, stat)
-                statistical_maps[testedvar] = filename.name
+                statistical_maps.setdefault(testedvar, []).append(
+                    filename.relative_to(outputdir).as_posix()
+                )
 
     return statistical_maps

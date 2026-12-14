@@ -28,13 +28,14 @@ def save_parameters(
 def parameter_output(
     paths: dict[str, str],
     analysis: dict[str, str | float | int | bool | None],
-    statistical_maps: list[str],
+    statistical_maps: dict[str, list[str]],
     tabular_summary: str,
     atlasreader_output: list[str] | None,
 ) -> dict[
     str,
     dict[str, str]
     | dict[str, str | float | int | bool | None]
+    | dict[str, list[str]]
     | str
     | list[str]
     | Any

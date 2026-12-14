@@ -236,10 +236,13 @@ def test_nanslice_overlay(monkeypatch: pytest.MonkeyPatch) -> None:
         "MultiNiftiMasker", Mock(spec="nilearn.maskers.MultiNiftiMasker")
     )
 
-    images: list[Nifti1Image] = [
-        Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4)) for _ in range(4)
-    ]
-    bg_img, beta_img, logp_img, alpha_img = images
+    bg_img = Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4))
+    beta_img = Nifti1Image(
+        np.array([[[-5.0, 0.0, 5.0]]]),
+        affine=np.eye(4),
+    )
+    logp_img = Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4))
+    alpha_img = Nifti1Image(np.zeros((2, 2, 2)), affine=np.eye(4))
 
     base_layer: Mock = Mock()
     beta_layer: Mock = Mock()
@@ -408,7 +411,7 @@ def test_save_all_maps(
     save_mock: Mock = Mock()
     monkeypatch.setattr(mod, "save_stat_map", save_mock)
 
-    filenames: list[str] = mod.save_all_maps(
+    filenames = mod.save_all_maps(
         outputdir,
         result,
         masker,
@@ -423,7 +426,10 @@ def test_save_all_maps(
     ]
 
     assert outputdir.is_dir()
-    assert filenames == expected_names
+    assert filenames == {
+        "ageyears": [expected_names[0], expected_names[2]],
+        "groupTpatient": [expected_names[1], expected_names[3]],
+    }
     assert (outputdir / "ageyears").is_dir()
     assert (outputdir / "groupTpatient").is_dir()
     assert save_mock.call_args_list == [
@@ -431,6 +437,38 @@ def test_save_all_maps(
         call(outputdir / expected_names[1], result, masker, 1, "t"),
         call(outputdir / expected_names[2], result, masker, 0, "logp_max_t"),
         call(outputdir / expected_names[3], result, masker, 1, "logp_max_t"),
+    ]
+
+
+def test_save_all_maps_with_colliding_term_names(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Keep separate maps when formula terms sanitize to the same name."""
+    masker = cast("MultiNiftiMasker", Mock(spec=MultiNiftiMasker))
+    result: dict[str, np.typing.NDArray[Any]] = {
+        "tested_var_names": np.array(["group[T.a-b]", "group[T.ab]"]),
+        "beta": np.array([[1.0], [2.0]]),
+        "t": np.array([[3.0], [4.0]]),
+    }
+    save_mock: Mock = Mock()
+    monkeypatch.setattr(mod, "save_stat_map", save_mock)
+
+    filenames = mod.save_all_maps(tmp_path, result, masker, imgvar="brain")
+
+    assert filenames == {
+        "groupTab": [
+            "groupTab/brain_contrast-groupTab_stat-beta_map.nii.gz",
+            "groupTab/brain_contrast-groupTab_stat-t_map.nii.gz",
+        ],
+        "groupTab_2": [
+            "groupTab_2/brain_contrast-groupTab_2_stat-beta_map.nii.gz",
+            "groupTab_2/brain_contrast-groupTab_2_stat-t_map.nii.gz",
+        ],
+    }
+    assert save_mock.call_args_list[-2:] == [
+        call(tmp_path / filenames["groupTab"][1], result, masker, 0, "t"),
+        call(tmp_path / filenames["groupTab_2"][1], result, masker, 1, "t"),
     ]
 
 
@@ -451,13 +489,13 @@ def test_save_all_maps_without_statistics(
     save_mock: Mock = Mock()
     monkeypatch.setattr(mod, "save_stat_map", save_mock)
 
-    filenames: list[str] = mod.save_all_maps(
+    filenames = mod.save_all_maps(
         outputdir,
         result,
         masker,
         imgvar="brain",
     )
 
-    assert filenames == []
+    assert filenames == {}
     assert outputdir.is_dir()
     save_mock.assert_not_called()

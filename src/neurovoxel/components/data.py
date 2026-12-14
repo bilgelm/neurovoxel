@@ -1,7 +1,13 @@
 """Display data table."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import streamlit as st
-from pandas import DataFrame
+
+if TYPE_CHECKING:
+    from pandas import DataFrame
 
 
 def render_entity_table(entity_df: DataFrame) -> DataFrame:

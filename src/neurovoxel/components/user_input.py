@@ -1,14 +1,21 @@
 """Parse and validate user text inputs."""
 
+from __future__ import annotations
+
 from math import ceil
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-import pandas as pd
 import streamlit as st
 
-from neurovoxel.utils import MULTI_SES_OPTS, ZERO_VOXEL_OPTS
-from neurovoxel.utils.analysis import STANDARDIZATION_OPTS
+from neurovoxel.utils import (
+    MULTI_SES_OPTS,
+    STANDARDIZATION_OPTS,
+    ZERO_VOXEL_OPTS,
+)
+
+if TYPE_CHECKING:
+    from pandas import Index
 
 
 def render_bids_input(autoload: bool = False) -> bool:
@@ -96,6 +103,8 @@ def render_table_input(autoload: bool = False) -> bool:
         tabular_path = Path(st.session_state.get("paths", {}).get("tabular"))
         if tabular_path.is_file():
             if tabular_path.suffix in [".csv", ".tsv"]:
+                import pandas as pd  # noqa: PLC0415
+
                 sep = "\t" if tabular_path.suffix == ".tsv" else ","
                 # Read only the header first to check columns
                 header_df = pd.read_csv(tabular_path, sep=sep, nrows=0)  # pyright: ignore[reportUnknownMemberType]
@@ -107,7 +116,7 @@ def render_table_input(autoload: bool = False) -> bool:
                     )
                 else:
                     dtype_dict = dict.fromkeys(required_cols, str)
-                    st.session_state.tbl = pd.read_csv(  # pyright: ignore[reportUnknownMemberType]
+                    st.session_state.source_tbl = pd.read_csv(  # pyright: ignore[reportUnknownMemberType]
                         tabular_path,
                         sep=sep,
                         dtype=dtype_dict,  # pyright: ignore[reportArgumentType]
@@ -124,8 +133,8 @@ def render_table_input(autoload: bool = False) -> bool:
     return valid_tabular
 
 
-def render_analysis_param_input() -> None:
-    """Input for analysis parameters."""
+def _render_bids_cache_input() -> None:
+    """Render and validate the optional cache path in manual mode."""
     st.session_state.setdefault(
         "bids_cache_input", st.session_state.paths.get("bids_cache") or ""
     )
@@ -134,8 +143,6 @@ def render_analysis_param_input() -> None:
         key="bids_cache_input",
     ).strip()
 
-    # Only an existing file is kept in session state, so only a valid path
-    # is passed to load_bids and saved to parameters.json.
     if bids_cache and Path(bids_cache).is_file():
         st.session_state.paths["bids_cache"] = bids_cache
     else:
@@ -145,6 +152,12 @@ def render_analysis_param_input() -> None:
                 f"Parquet cache file not found, it will not be used: "
                 f"{bids_cache}"
             )
+
+
+def render_analysis_param_input(autoload: bool = False) -> None:
+    """Input for analysis parameters."""
+    if not autoload:
+        _render_bids_cache_input()
 
     st.session_state.analysis["smoothing_fwhm"] = st.number_input(
         "Smoothing FWHM (mm) for isotropic Gaussian",
@@ -219,35 +232,46 @@ def render_analysis_param_input() -> None:
         ),
         key="voxelwise_standardization_input",
     )
-    space_verification = st.checkbox(
+    run_atlasreader = st.checkbox(
         "Run AtlasReader? (Images must be in MNI152 space.)",
-        value=st.session_state.get("space_verification", False),
-        key="space_verification_input",
+        value=st.session_state.analysis.get("atlasreader", False),
+        key="atlasreader_input",
     )
+    st.session_state.analysis["atlasreader"] = run_atlasreader
 
-    if space_verification:
-        st.markdown("Minimum cluster size for AtlasReader reporting")
+    if run_atlasreader:
+        st.markdown("Minimum cluster extent for AtlasReader reporting")
+
+        voxel_volume = st.session_state.analysis["voxel_size"] ** 3
+        st.session_state.setdefault(
+            "cluster_extent_voxels",
+            st.session_state.analysis.get("cluster_extent", 0),
+        )
+        st.session_state.setdefault(
+            "cluster_extent_mm3",
+            float(st.session_state["cluster_extent_voxels"] * voxel_volume),
+        )
 
         def voxels_to_mm3() -> None:
             voxel_volume = st.session_state.analysis["voxel_size"] ** 3
-            st.session_state["cluster_size_mm3"] = (
-                st.session_state["cluster_size_voxels"] * voxel_volume
+            st.session_state["cluster_extent_mm3"] = float(
+                st.session_state["cluster_extent_voxels"] * voxel_volume
             )
 
         def mm3_to_voxels() -> None:
             voxel_volume = st.session_state.analysis["voxel_size"] ** 3
-            st.session_state["cluster_size_voxels"] = ceil(
-                st.session_state["cluster_size_mm3"] / voxel_volume
+            st.session_state["cluster_extent_voxels"] = ceil(
+                st.session_state["cluster_extent_mm3"] / voxel_volume
             )
 
         subcol1, subcol2 = st.columns(2)
 
         with subcol1:
-            st.session_state.analysis["cluster_size"] = st.number_input(
+            st.session_state.analysis["cluster_extent"] = st.number_input(
                 "Voxels",
                 min_value=0,
                 step=1,
-                key="cluster_size_voxels",
+                key="cluster_extent_voxels",
                 on_change=voxels_to_mm3,
             )
 
@@ -256,13 +280,16 @@ def render_analysis_param_input() -> None:
                 "mm³",
                 min_value=0.0,
                 step=1.0,
-                key="cluster_size_mm3",
+                key="cluster_extent_mm3",
                 on_change=mm3_to_voxels,
             )
 
 
-def render_outputdir_input(autoload: bool = False) -> bool:
-    """Get output directory path."""
+def render_outputdir_input(
+    autoload: bool = False,
+    no_download_button: bool = False,
+) -> bool:
+    """Get and validate output directory when direct saving is enabled."""
     outputdir_box = st.empty()
     outputdir = outputdir_box.text_input(
         "Output directory",
@@ -273,6 +300,8 @@ def render_outputdir_input(autoload: bool = False) -> bool:
     # Update session state if the input changes
     if outputdir:
         st.session_state.paths["outputdir"] = outputdir
+    else:
+        st.session_state.paths.pop("outputdir", None)
 
     valid_outputdir = False
     if st.session_state.get("paths", {}).get("outputdir"):
@@ -290,7 +319,7 @@ def render_outputdir_input(autoload: bool = False) -> bool:
                 valid_outputdir = True
             except OSError as e:
                 st.error(f"Could not create output directory: {e}")
-    else:
+    elif no_download_button:
         st.write("❗️ No output directory selected.")
 
     if autoload and valid_outputdir:
@@ -309,7 +338,7 @@ def is_directory_empty(directory_path: Path) -> bool:
     return not any(directory_path.iterdir())
 
 
-def render_inference_choices(rhs: pd.Index) -> None:
+def render_inference_choices(rhs: Index) -> None:
     """Checkboxes based on user query for selecting variables to test."""
     st.text("Select model terms for which to perform inference:")
     inference_terms: set[str] = set()
