@@ -78,8 +78,16 @@ def test_get_masker_builds_real_masker() -> None:
 ######################
 
 
+@pytest.mark.parametrize(
+    ("n_jobs", "n_perm", "expected_n_jobs"),
+    [(-1, N_PERM, N_PERM), (258, N_PERM, N_PERM), (1, N_PERM, 1), (-1, 0, -1)],
+)
 def test_run_query_aligns_rows_and_selects_inference_term(  # noqa: C901
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    n_jobs: int,
+    n_perm: int,
+    expected_n_jobs: int,
 ) -> None:
     """Ensure query execution aligns rows and keeps the inference term.
 
@@ -156,7 +164,8 @@ def test_run_query_aligns_rows_and_selects_inference_term(  # noqa: C901
         np.testing.assert_array_equal(
             kwargs["target_vars"], [[1.0, 2.0], [3.0, 4.0]]
         )
-        assert kwargs["n_perm"] == N_PERM
+        assert kwargs["n_perm"] == n_perm
+        assert kwargs["n_jobs"] == expected_n_jobs
         return {"stat": np.array([7.0])}
 
     def fake_formula(_query: object) -> SimpleNamespace:
@@ -180,6 +189,11 @@ def test_run_query_aligns_rows_and_selects_inference_term(  # noqa: C901
     monkeypatch.setattr(mod, "OLSModel", FakeOLSModel)
     monkeypatch.setattr(mod, "permuted_ols", fake_permuted_ols)
 
+    def fake_effective_n_jobs(jobs: int) -> int:
+        return 258 if jobs == -1 else jobs
+
+    monkeypatch.setattr(mod, "effective_n_jobs", fake_effective_n_jobs)
+
     def fake_prepare_y_mat(
         y: list[Path], masker: FakeMasker, *_args: object
     ) -> np.ndarray:
@@ -195,8 +209,8 @@ def test_run_query_aligns_rows_and_selects_inference_term(  # noqa: C901
         tbl=tbl,
         images=images,  # type: ignore[arg-type]
         masker=FakeMasker(),  # type: ignore[arg-type]
-        n_perm=N_PERM,
-        n_jobs=1,
+        n_perm=n_perm,
+        n_jobs=n_jobs,
         random_state=42,
         tfce=False,
     )
@@ -515,10 +529,15 @@ def test_run_query_beta_and_t_values(
     )
 
 
-def test_run_query_tfce_with_reduced_masker(tmp_path: Path) -> None:
+@pytest.mark.filterwarnings(
+    "error:The specified number of permutations is:UserWarning"
+)
+@pytest.mark.parametrize("n_perm", [1, 16])
+def test_run_query_tfce_with_reduced_masker(
+    tmp_path: Path, n_perm: int
+) -> None:
     """Run spatial permutation inference after removing an interior voxel."""
     n_subjects = 12
-    n_perm = 16
     subjects = [f"{index:02d}" for index in range(n_subjects)]
     age = np.linspace(20.0, 70.0, n_subjects)
     rng = np.random.default_rng(42)

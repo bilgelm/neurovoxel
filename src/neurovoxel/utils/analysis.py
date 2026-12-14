@@ -2,6 +2,7 @@
 
 # pyright: reportMissingTypeStubs=false
 
+import warnings
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict, cast
@@ -16,6 +17,7 @@ from formulaic import (
 from joblib import (
     Parallel,
     delayed,  # pyright: ignore[reportUnknownVariableType]
+    effective_n_jobs,  # pyright: ignore[reportUnknownVariableType]
 )
 from nibabel.nifti1 import Nifti1Image
 from nilearn.glm import OLSModel
@@ -253,17 +255,34 @@ def run_query(  # noqa: PLR0913, PLR0915
     # Run permutation-based inference
     # ------------------------------
     is_inference_term = x_mat_mm.columns.isin(inference_terms)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-    res = permuted_ols(  # pyright: ignore[reportUnknownVariableType]
-        tested_vars=x_mat[:, is_inference_term],
-        target_vars=y_mat,  # pyright: ignore[reportUnknownArgumentType]
-        confounding_vars=x_mat[:, ~is_inference_term],
-        n_perm=n_perm,
-        n_jobs=n_jobs,
-        random_state=random_state,
-        masker=masker,
-        tfce=tfce,
-        output_type="dict",
+    permutation_jobs = (
+        min(cast("int", effective_n_jobs(n_jobs)), n_perm)
+        if n_perm > 0
+        else n_jobs
     )
+
+    with warnings.catch_warnings():
+        # Nilearn warns even when each job has exactly one permutation.
+        warnings.filterwarnings(
+            "ignore",
+            message=(
+                f"The specified number of permutations is {n_perm} "
+                "and the number of jobs to be performed in parallel "
+                rf"has set to {n_perm}\. "
+            ),
+            category=UserWarning,
+        )
+        res = permuted_ols(  # pyright: ignore[reportUnknownVariableType]
+            tested_vars=x_mat[:, is_inference_term],
+            target_vars=y_mat,  # pyright: ignore[reportUnknownArgumentType]
+            confounding_vars=x_mat[:, ~is_inference_term],
+            n_perm=n_perm,
+            n_jobs=permutation_jobs,
+            random_state=random_state,
+            masker=masker,
+            tfce=tfce,
+            output_type="dict",
+        )
 
     res["tested_var_names"] = x_mat_mm.columns[is_inference_term].to_list()  # pyright: ignore[reportIndexIssue, reportUnknownMemberType]
 
