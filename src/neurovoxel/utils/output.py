@@ -46,13 +46,14 @@ def save_parameters(
 def parameter_output(
     paths: dict[str, str],
     analysis: dict[str, str | float | int | bool | None],
-    statistical_maps: list[str],
+    statistical_maps: dict[str, list[str]],
     tabular_summary: str,
     atlasreader_output: list[str] | None,
 ) -> dict[
     str,
     dict[str, str]
     | dict[str, str | float | int | bool | None]
+    | dict[str, list[str]]
     | str
     | list[str]
     | Any
@@ -65,7 +66,7 @@ def parameter_output(
         "version": VERSION,
         "timestamp (UTC)": timestamp,
         "commit": commit,
-        "statistical maps in output folder": statistical_maps,
+        "statistical maps in Main_OLS_Results": statistical_maps,
         "tabular summary in output folder": tabular_summary,
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,

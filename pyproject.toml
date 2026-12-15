@@ -9,15 +9,16 @@ lint = "ruff check --fix"
 typecheck = "pyright"
 test = "pytest --cov=neurovoxel --cov-report=term-missing --cov-report=html --cov-fail-under=80"
 mdlint = "rumdl check . --fix"
+audit = "uv audit --frozen"
 # run all the above
 all = [
     {ref="format"},
     {ref="lint"},
     {ref="typecheck"},
     {ref="test"},
-    {ref="mdlint"}
+    {ref="mdlint"},
+    {ref="audit"}
 ]
-audit = "uv audit --frozen"
 
 # run with `uv run poe app`
 app = "streamlit run src/neurovoxel/app.py"

@@ -4,6 +4,7 @@
 
 import argparse
 from io import BytesIO
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -106,32 +107,35 @@ def _save_ols_diagnostics(outpath: Path) -> None:
 
 
 def _save_atlasreader_reports(
-    outpath: Path, statistical_maps: list[str]
+    outpath: Path, statistical_maps: dict[str, list[str]]
 ) -> list[str]:
     """Generate a separate AtlasReader report for each exported t map."""
     from atlasreader import (  # noqa: PLC0415
         create_output,  # pyright: ignore[reportUnknownVariableType]
     )
 
-    atlasreader_path = outpath / "atlasreader_output"
-    t_map_suffix = "_stat-t_map.nii.gz"
-    report_files: list[str] = []
-    for map_name in statistical_maps:
-        if not map_name.endswith(t_map_suffix):
-            continue
+    with st.spinner("Running atlasreader..."):
+        atlasreader_path = outpath / "atlasreader_output"
+        t_map_suffix = "_stat-t_map.nii.gz"
+        report_files: list[str] = []
+        for map_name in chain.from_iterable(statistical_maps.values()):
+            if not map_name.endswith(t_map_suffix):
+                continue
 
-        report_path = atlasreader_path / map_name.removesuffix(t_map_suffix)
-        report_path.mkdir(parents=True, exist_ok=True)
-        create_output(
-            outpath / map_name,
-            cluster_extent=st.session_state.analysis.get("cluster_extent", 0),
-            outdir=report_path,
-        )
-        report_files.extend(
-            file_path.relative_to(atlasreader_path).as_posix()
-            for file_path in sorted(report_path.iterdir())
-            if file_path.is_file()
-        )
+            report_path = atlasreader_path / map_name.removesuffix(t_map_suffix)
+            report_path.mkdir(parents=True, exist_ok=True)
+            create_output(
+                outpath / "Main_OLS_Results" / map_name,
+                cluster_extent=st.session_state.analysis.get(
+                    "cluster_extent", 0
+                ),
+                outdir=report_path,
+            )
+            report_files.extend(
+                file_path.relative_to(atlasreader_path).as_posix()
+                for file_path in sorted(report_path.iterdir())
+                if file_path.is_file()
+            )
 
     return report_files
 
@@ -165,8 +169,9 @@ def _save_analysis_results(
         )
         analysis = st.session_state.analysis.copy()
         analysis.pop("inference_terms", None)
+        nifti_output = outpath / "Main_OLS_Results"
         statistical_maps = save_all_maps(
-            outpath,
+            nifti_output,
             st.session_state.result,
             st.session_state.masker,
             lhs,

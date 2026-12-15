@@ -433,7 +433,7 @@ def test_save_all_maps(
     save_mock: Mock = Mock()
     monkeypatch.setattr(mod, "save_stat_map", save_mock)
 
-    filenames: list[str] = mod.save_all_maps(
+    filenames = mod.save_all_maps(
         outputdir,
         result,
         masker,
@@ -441,14 +441,19 @@ def test_save_all_maps(
     )
 
     expected_names: list[str] = [
-        "brain_contrast-ageyears_stat-t_map.nii.gz",
-        "brain_contrast-groupTpatient_stat-t_map.nii.gz",
-        "brain_contrast-ageyears_stat-logpmaxt_map.nii.gz",
-        "brain_contrast-groupTpatient_stat-logpmaxt_map.nii.gz",
+        "ageyears/brain_contrast-ageyears_stat-t_map.nii.gz",
+        "groupTpatient/brain_contrast-groupTpatient_stat-t_map.nii.gz",
+        "ageyears/brain_contrast-ageyears_stat-logpmaxt_map.nii.gz",
+        "groupTpatient/brain_contrast-groupTpatient_stat-logpmaxt_map.nii.gz",
     ]
 
     assert outputdir.is_dir()
-    assert filenames == expected_names
+    assert filenames == {
+        "ageyears": [expected_names[0], expected_names[2]],
+        "groupTpatient": [expected_names[1], expected_names[3]],
+    }
+    assert (outputdir / "ageyears").is_dir()
+    assert (outputdir / "groupTpatient").is_dir()
     assert save_mock.call_args_list == [
         call(outputdir / expected_names[0], result, masker, 0, "t"),
         call(outputdir / expected_names[1], result, masker, 1, "t"),
@@ -473,15 +478,19 @@ def test_save_all_maps_with_colliding_term_names(
 
     filenames = mod.save_all_maps(tmp_path, result, masker, imgvar="brain")
 
-    assert filenames == [
-        "brain_contrast-groupTab_stat-beta_map.nii.gz",
-        "brain_contrast-groupTab_2_stat-beta_map.nii.gz",
-        "brain_contrast-groupTab_stat-t_map.nii.gz",
-        "brain_contrast-groupTab_2_stat-t_map.nii.gz",
-    ]
+    assert filenames == {
+        "groupTab": [
+            "groupTab/brain_contrast-groupTab_stat-beta_map.nii.gz",
+            "groupTab/brain_contrast-groupTab_stat-t_map.nii.gz",
+        ],
+        "groupTab_2": [
+            "groupTab_2/brain_contrast-groupTab_2_stat-beta_map.nii.gz",
+            "groupTab_2/brain_contrast-groupTab_2_stat-t_map.nii.gz",
+        ],
+    }
     assert save_mock.call_args_list[-2:] == [
-        call(tmp_path / filenames[2], result, masker, 0, "t"),
-        call(tmp_path / filenames[3], result, masker, 1, "t"),
+        call(tmp_path / filenames["groupTab"][1], result, masker, 0, "t"),
+        call(tmp_path / filenames["groupTab_2"][1], result, masker, 1, "t"),
     ]
 
 
@@ -502,13 +511,13 @@ def test_save_all_maps_without_statistics(
     save_mock: Mock = Mock()
     monkeypatch.setattr(mod, "save_stat_map", save_mock)
 
-    filenames: list[str] = mod.save_all_maps(
+    filenames = mod.save_all_maps(
         outputdir,
         result,
         masker,
         imgvar="brain",
     )
 
-    assert filenames == []
+    assert filenames == {}
     assert outputdir.is_dir()
     save_mock.assert_not_called()

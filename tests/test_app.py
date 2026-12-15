@@ -330,12 +330,14 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     Saving must preserve inference terms in the original session state.
     """
     lhs: str = "subject"
-    contrasts = ["subject_contrast-term_a", "subject_contrast-term_b"]
+    contrasts = ["terma/subject_contrast-terma", "termb/subject_contrast-termb"]
     t_maps = [f"{contrast}_stat-t_map.nii.gz" for contrast in contrasts]
-    statistical_maps = [
-        *(f"{contrast}_stat-beta_map.nii.gz" for contrast in contrasts),
-        *t_maps,
-    ]
+    statistical_maps = {
+        term: [f"{contrast}_stat-beta_map.nii.gz", t_map]
+        for term, contrast, t_map in zip(
+            ("terma", "termb"), contrasts, t_maps, strict=True
+        )
+    }
     paths: dict[str, str] = {"outputdir": str(tmp_path)}
     analysis: dict[str, object] = {
         "query": "test query",
@@ -358,9 +360,6 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     state.results_tbl = MagicMock()
     state.results_tbl.describe.return_value = sentinel.summary_stats
     state.results_tbl.to_csv.return_value = "column\nvalue\n"
-    for filename in statistical_maps:
-        (tmp_path / filename).write_text("map data", encoding="utf-8")
-
     mocked_runner: Mock = Mock()
     mocked_visualization: Mock = Mock()
 
@@ -369,10 +368,13 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         result: object,  # noqa: ARG001
         masker: object,  # noqa: ARG001
         imgvar: str,  # noqa: ARG001
-    ) -> list[str]:
+    ) -> dict[str, list[str]]:
         """Create mock map files in whichever output directory is used."""
-        for filename in statistical_maps:
-            (outputdir / filename).write_text("map data", encoding="utf-8")
+        for filenames in statistical_maps.values():
+            for filename in filenames:
+                path = outputdir / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("map data", encoding="utf-8")
         return statistical_maps
 
     mocked_save_maps: Mock = Mock(side_effect=save_maps)
@@ -398,6 +400,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         outdir: Path,
     ) -> None:
         """Simulate atlas generation by writing an output file."""
+        assert statistical_map.is_file()
         (outdir / "clusters.csv").write_text(
             statistical_map.name,
             encoding="utf-8",
@@ -448,16 +451,16 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     assert state.analysis == analysis
 
     mocked_save_maps.assert_called_once()
-    output_path = mocked_save_maps.call_args.args[0]
+    nifti_output_path: Path = mocked_save_maps.call_args.args[0]
+    assert nifti_output_path.name == "Main_OLS_Results"
+    output_path = nifti_output_path.parent
     if valid_outputdir:
-        mocked_save_maps.assert_called_once_with(
-            tmp_path,
-            state.result,
-            sentinel.masker,
-            lhs,
-        )
+        assert output_path == tmp_path
     else:
-        assert mocked_save_maps.call_args.args[0] != tmp_path
+        assert output_path != tmp_path
+    mocked_save_maps.assert_called_once_with(
+        nifti_output_path, state.result, sentinel.masker, lhs
+    )
     state.results_tbl.to_csv.assert_called_once_with(
         output_path / "tbl.csv",
         index=False,
@@ -470,7 +473,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     if run_atlasreader:
         assert mocked_create_output.call_args_list == [
             call(
-                output_path / map_name,
+                nifti_output_path / map_name,
                 cluster_extent=10,
                 outdir=atlas_output_path / contrast,
             )
@@ -480,7 +483,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
             f"{contrast}/clusters.csv" for contrast in contrasts
         ]
         expected_reports = {
-            f"atlasreader_output/{filename}": map_name.encode()
+            f"atlasreader_output/{filename}": Path(map_name).name.encode()
             for filename, map_name in zip(
                 expected_atlas_output, t_maps, strict=True
             )
@@ -516,14 +519,18 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         assert (tmp_path / report_name).exists() == has_diagnostics
         assert {
             file_path.relative_to(tmp_path).as_posix(): file_path.read_bytes()
-            for file_path in atlas_output_path.glob("*/clusters.csv")
+            for file_path in atlas_output_path.rglob("clusters.csv")
         } == expected_reports
     else:
         with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
             assert "parameters.json" in archive_names
             assert "tbl.csv" in archive_names
-            assert set(statistical_maps).issubset(archive_names)
+            assert {
+                f"Main_OLS_Results/{filename}"
+                for filenames in statistical_maps.values()
+                for filename in filenames
+            }.issubset(archive_names)
             assert (report_name in archive_names) == has_diagnostics
             if has_diagnostics:
                 assert archive.read(report_name) == pdf_data
