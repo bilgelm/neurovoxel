@@ -114,7 +114,7 @@ def _save_atlasreader_reports(
         create_output,  # pyright: ignore[reportUnknownVariableType]
     )
 
-    with st.spinner("Running analysis..."):
+    with st.spinner("Running atlasreader..."):
         atlasreader_path = outpath / "atlasreader_output"
         t_map_suffix = "_stat-t_map.nii.gz"
         report_files: list[str] = []
