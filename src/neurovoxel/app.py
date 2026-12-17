@@ -29,6 +29,15 @@ from neurovoxel.utils.load_parse import (
     parse_layout,
     parse_query,
 )
+from neurovoxel.utils.model_diagnostics import (
+    generate_ols_results_pdf,
+    save_ols_diagnostic_maps,
+)
+from neurovoxel.utils.output import (
+    parameter_output,
+    save_parameters,
+)
+from neurovoxel.utils.viz import save_all_maps
 
 if TYPE_CHECKING:
     from neurovoxel.utils.model_diagnostics import StatValues
@@ -94,15 +103,18 @@ def _save_ols_diagnostics(outpath: Path) -> None:
         }
 
     if stat_values:
-        from neurovoxel.utils.model_diagnostics import (  # noqa: PLC0415
-            generate_ols_results_pdf,
-        )
-
+        md_path = outpath / "Model Diagnostics"
+        md_path.mkdir(parents=True, exist_ok=True)
         generate_ols_results_pdf(
             stat_values=stat_values,
             masker=st.session_state.masker,
             bg_img=st.session_state.get("paths", {}).get("template"),
-            output_path=outpath / "ols_results.pdf",
+            output_path=md_path / "model_diagnostic_summary.pdf",
+        )
+        save_ols_diagnostic_maps(
+            stat_values=stat_values,
+            masker=st.session_state.masker,
+            output_dir=md_path,
         )
 
 
@@ -154,12 +166,6 @@ def _save_analysis_results(
 
     if no_download_button and not valid_outputdir:
         return
-
-    from neurovoxel.utils.output import (  # noqa: PLC0415
-        parameter_output,
-        save_parameters,
-    )
-    from neurovoxel.utils.viz import save_all_maps  # noqa: PLC0415
 
     with TemporaryDirectory() as temporary_directory:
         outpath = (
