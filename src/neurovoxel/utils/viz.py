@@ -4,9 +4,10 @@
 
 from pathlib import Path
 from re import sub
-from typing import Any, Literal, cast, get_args
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 import numpy as np
+from matplotlib.figure import Figure
 from nanslice import Layer
 from nanslice.jupyter import slices
 from nibabel.loadsave import (
@@ -20,6 +21,9 @@ from nilearn.plotting.displays._slicers import OrthoSlicer
 from nilearn.plotting.html_stat_map import StatMapView
 
 from neurovoxel.utils.analysis import PermutedOLSResult
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
 
 # see: https://nilearn.github.io/stable/modules/generated/nilearn.mass_univariate.permuted_ols.html # noqa: E501
 STAT_OPTIONS_LITERAL = Literal[
@@ -87,13 +91,17 @@ def basic_interactive_viz(  # pyright: ignore[]
     masker: MultiNiftiMasker,
     term: str,
     stat: Literal[STAT_OPTIONS_LITERAL, P_OPTIONS_LITERAL] = "t",
-    **kwargs: dict[str, Any],
+    *,
+    black_bg: bool = True,
+    **kwargs: object,
 ) -> StatMapView:
     """Simple interactive visualization."""
     if stat in result:
         idx = result["tested_var_names"].index(term)
+        # Automatic background detection takes a median of masked data.
         return view_img(
             unmask(result[stat][idx, :], masker, 0),  # pyright: ignore[reportTypedDictNotRequiredAccess]
+            black_bg=black_bg,
             **kwargs,
         )
     msg = f"{stat} is not in results"
@@ -109,8 +117,8 @@ def nanslice_overlay(  # noqa: PLR0913
     p_thresh: float = 0.05,
     cmap: str = "RdYlBu_r",
     title: str = "Beta overlay",
-) -> None:
-    """Dual-coded visualization.
+) -> "Figure":
+    """Return a dual-coded Matplotlib figure.
 
     Visualize beta coefficients as overlay, alpha controlled by t-statistics,
     contours from -log10 p-values (e.g., logp_max_t).
@@ -175,25 +183,42 @@ def save_all_maps(
     result: dict[str, np.typing.NDArray[Any]],
     masker: MultiNiftiMasker,
     imgvar: str,
-) -> list[str]:
-    """Save all stat maps."""
+) -> dict[str, list[str]]:
+    """Save stat maps and group their relative paths by tested variable."""
     testedvars = result["tested_var_names"]
     outputdir.mkdir(parents=True, exist_ok=True)
 
-    statistical_maps = []
+    # Distinct formula terms can sanitize to the same filename component.
+    filename_terms: list[str] = []
+    used_terms: set[str] = set()
+    for term in testedvars:
+        base = sub(r"[^\w]|_", "", term)
+        filename_term = base
+        suffix = 2
+        while filename_term in used_terms:
+            filename_term = f"{base}_{suffix}"
+            suffix += 1
+        filename_terms.append(filename_term)
+        used_terms.add(filename_term)
+
+    statistical_maps: dict[str, list[str]] = {}
 
     for stat in STAT_OPTIONS + P_OPTIONS:
         if stat in result:
             for idx in range(result[stat].shape[0]):
-                testedvar = sub(r"[^\w]", "", testedvars[idx])
+                testedvar = filename_terms[idx]
                 stt = stat.replace("_", "")
-
+                variable_outputdir = outputdir / testedvar
+                variable_outputdir.mkdir(parents=True, exist_ok=True)
+                new_imgvar = sub(r"_", "", imgvar)
                 filename = (
-                    outputdir
-                    / f"{imgvar}_contrast-{testedvar}_stat-{stt}_map.nii.gz"
+                    variable_outputdir
+                    / f"{new_imgvar}_contrast-{testedvar}_stat-{stt}_map.nii.gz"
                 )
 
                 save_stat_map(filename, result, masker, idx, stat)
-                statistical_maps.append(filename.name)
+                statistical_maps.setdefault(testedvar, []).append(
+                    filename.relative_to(outputdir).as_posix()
+                )
 
     return statistical_maps

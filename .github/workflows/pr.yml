@@ -12,6 +12,8 @@ jobs:
         python-version: ['3.13']
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
@@ -21,3 +23,4 @@ jobs:
       - run: uv run poe typecheck          # typecheck
       - run: uv run poe test               # run tests
       - run: uv run poe mdlint             # markdown linting
+      - run: uv run poe audit

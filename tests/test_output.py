@@ -42,7 +42,7 @@ def test_parameter_output(
         "n_perm": 1000,
         "tfce": False,
     }
-    statistical_maps = ["beta.nii.gz", "pvalue.nii.gz"]
+    statistical_maps = {"age": ["age/beta.nii.gz", "age/pvalue.nii.gz"]}
     packages = {"numpy": "test-version"}
 
     monkeypatch.setattr(mod, "VERSION", "1.0.0")
@@ -64,7 +64,7 @@ def test_parameter_output(
         "version": "1.0.0",
         "timestamp (UTC)": "2026-10-26T12:00:00",
         "commit": "abc123",
-        "statistical maps in output folder": statistical_maps,
+        "statistical maps in Main_OLS_Results": statistical_maps,
         "tabular summary in output folder": "summary.csv",
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,

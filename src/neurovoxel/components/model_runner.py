@@ -29,11 +29,11 @@ def render_model_runner(lhs: str) -> None:
             n_jobs=st.session_state.get("analysis", {}).get("n_jobs", -1),
         )
 
-        st.session_state.result, st.session_state.tbl = run_query(
+        st.session_state.result, st.session_state.results_tbl = run_query(
             st.session_state.get("analysis", {}).get("query"),
             Path(st.session_state.get("paths", {}).get("bids_root")),
             st.session_state.get("analysis", {}).get("inference_terms"),
-            st.session_state.tbl,
+            st.session_state.source_tbl.copy(),
             images,  # pyright: ignore[reportUnknownArgumentType]
             st.session_state.masker,
             n_perm=st.session_state.get("analysis", {}).get("n_perm"),

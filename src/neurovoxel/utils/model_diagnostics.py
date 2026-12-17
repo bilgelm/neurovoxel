@@ -14,7 +14,7 @@ from nibabel.loadsave import (
 from nibabel.nifti1 import Nifti1Image
 from nilearn import plotting  # pyright: ignore[reportMissingTypeStubs]
 from nilearn.maskers import (  # pyright: ignore[reportMissingTypeStubs]
-    MultiNiftiMasker,  # pyright: ignore[reportMissingTypeStubs]
+    MultiNiftiMasker,
 )
 
 from neurovoxel.utils.viz import unmask

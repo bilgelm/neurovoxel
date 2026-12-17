@@ -12,8 +12,26 @@ from typing import Any
 
 VERSION = version("Neurovoxel")
 timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
-commit = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()  # noqa: S607
 packages = {dist.metadata["Name"]: dist.version for dist in distributions()}
+
+
+def _checkout_commit() -> str | None:
+    """Return the source checkout commit when Git metadata is available."""
+    root = Path(__file__).resolve().parents[3]
+    if not (root / ".git").exists():
+        return None
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],  # noqa: S607
+            cwd=root,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+commit = _checkout_commit()
 
 
 def save_parameters(
@@ -28,13 +46,14 @@ def save_parameters(
 def parameter_output(
     paths: dict[str, str],
     analysis: dict[str, str | float | int | bool | None],
-    statistical_maps: list[str],
+    statistical_maps: dict[str, list[str]],
     tabular_summary: str,
     atlasreader_output: list[str] | None,
 ) -> dict[
     str,
     dict[str, str]
     | dict[str, str | float | int | bool | None]
+    | dict[str, list[str]]
     | str
     | list[str]
     | Any
@@ -47,7 +66,7 @@ def parameter_output(
         "version": VERSION,
         "timestamp (UTC)": timestamp,
         "commit": commit,
-        "statistical maps in output folder": statistical_maps,
+        "statistical maps in Main_OLS_Results": statistical_maps,
         "tabular summary in output folder": tabular_summary,
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,
