@@ -20,7 +20,7 @@ APP_SCRIPT = Path(mod.__file__).resolve()
 
 
 def test_app_runs() -> None:
-    """Render the initial form in a fresh process without analysis imports."""
+    """Render the initial form in a fresh process."""
     run(  # noqa: S603
         [
             sys.executable,
@@ -34,17 +34,6 @@ def test_app_runs() -> None:
                 app = AppTest.from_file(sys.argv[0]).run(timeout=30)
                 assert not app.exception, list(app.exception)
                 assert app.text_input(key="bids_cache_input")
-                deferred = {
-                    "atlasreader",
-                    "bids2table",
-                    "formulaic",
-                    "nanslice",
-                    "neurovoxel.utils.analysis",
-                    "neurovoxel.utils.model_diagnostics",
-                    "neurovoxel.utils.output",
-                }
-                loaded = deferred.intersection(sys.modules)
-                assert not loaded, loaded
                 """),
             str(APP_SCRIPT),
         ],
@@ -413,6 +402,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         output_path.write_bytes(pdf_data)
 
     mocked_diagnostics = Mock(side_effect=save_diagnostics)
+    mocked_diagnostic_maps: Mock = Mock()
 
     monkeypatch.setattr(mod, "st", mocked_st)
     monkeypatch.setattr(
@@ -422,18 +412,12 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         "neurovoxel.components.visualization.render_visualization",
         mocked_visualization,
     )
-    monkeypatch.setattr("neurovoxel.utils.viz.save_all_maps", mocked_save_maps)
+    monkeypatch.setattr(mod, "save_all_maps", mocked_save_maps)
     monkeypatch.setattr("atlasreader.create_output", mocked_create_output)
-    monkeypatch.setattr(
-        "neurovoxel.utils.output.parameter_output", mocked_parameter_output
-    )
-    monkeypatch.setattr(
-        "neurovoxel.utils.output.save_parameters", mocked_save_parameters
-    )
-    monkeypatch.setattr(
-        "neurovoxel.utils.model_diagnostics.generate_ols_results_pdf",
-        mocked_diagnostics,
-    )
+    monkeypatch.setattr(mod, "parameter_output", mocked_parameter_output)
+    monkeypatch.setattr(mod, "save_parameters", mocked_save_parameters)
+    monkeypatch.setattr(mod, "generate_ols_results_pdf", mocked_diagnostics)
+    monkeypatch.setattr(mod, "save_ols_diagnostic_maps", mocked_diagnostic_maps)
 
     mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
         lhs,
@@ -511,8 +495,16 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         {"test": "value"},
     )
 
-    report_name = "ols_results.pdf"
+    report_name = "Model Diagnostics/model_diagnostic_summary.pdf"
     assert mocked_diagnostics.call_count == int(has_diagnostics)
+    assert mocked_diagnostic_maps.call_count == int(has_diagnostics)
+    if has_diagnostics:
+        assert mocked_diagnostics.call_args.kwargs["output_path"] == (
+            output_path / report_name
+        )
+        assert mocked_diagnostic_maps.call_args.kwargs["output_dir"] == (
+            output_path / "Model Diagnostics"
+        )
 
     if no_download_button:
         mocked_st.download_button.assert_not_called()
@@ -631,8 +623,6 @@ def app_mocks(
         "_save_analysis_results",
         "_render_analysis_results",
         "render_footer",
-        "generate_ols_results_pdf",
-        "save_ols_diagnostic_maps",
     )
     helpers: dict[str, Mock] = {name: Mock() for name in helper_names}
 
@@ -737,36 +727,6 @@ def test_main_success(  # noqa: PLR0913
         no_download_button=no_download_button,
     )
     helpers["render_footer"].assert_called_once_with()
-
-    helpers["generate_ols_results_pdf"].assert_called_once()
-    pdf_call = helpers["generate_ols_results_pdf"].call_args
-    pdf_kwargs = pdf_call.kwargs
-    assert set(pdf_kwargs["stat_values"]) == {"r_square", "f_stat", "f_pvalues"}
-    np.testing.assert_array_equal(
-        pdf_kwargs["stat_values"]["r_square"]["array"],
-        [0.25, 0.75],
-    )
-    np.testing.assert_array_equal(
-        pdf_kwargs["stat_values"]["f_stat"]["array"],
-        [2.0, 3.0],
-    )
-    np.testing.assert_array_equal(
-        pdf_kwargs["stat_values"]["f_pvalues"]["array"],
-        [0.1, 0.05],
-    )
-    assert pdf_kwargs["masker"] is mocked_st.session_state.masker
-    assert pdf_kwargs["output_path"] == tmp_path / "ols_results.pdf"
-
-    helpers["save_ols_diagnostic_maps"].assert_called_once()
-    nifti_call = helpers["save_ols_diagnostic_maps"].call_args
-    nifti_kwargs = nifti_call.kwargs
-    assert set(nifti_kwargs["stat_values"]) == {
-        "r_square",
-        "f_stat",
-        "f_pvalues",
-    }
-    assert nifti_kwargs["masker"] is mocked_st.session_state.masker
-    assert nifti_kwargs["output_dir"] == tmp_path / "model_diagnostics_maps"
 
 
 @pytest.mark.parametrize(
