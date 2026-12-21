@@ -17,12 +17,12 @@ COPY pyproject.toml uv.lock ./
 
 # Cache uv downloads so rebuilds reuse wheels
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project
+    uv sync --frozen --no-install-project --no-dev
 
-# Build the package with the full checkout available for version discovery
+# Build the package; hatch-vcs uses its fallback when the context omits .git
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=.,target=/checkout \
-    uv sync --project /checkout --frozen --no-editable
+    uv sync --project /checkout --frozen --no-editable --no-dev
 
 ##############################
 # Stage 2: Runtime
