@@ -76,6 +76,7 @@ neurovoxel-app = "neurovoxel.cli:run_app"
 
 [tool.hatch.version]
 source = "vcs"
+fallback-version = "0.1.0"
 
 [tool.ruff]
 target-version = "py313"
