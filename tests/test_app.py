@@ -448,7 +448,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     mocked_save_maps.assert_called_once_with(
         nifti_output_path, state.result, sentinel.masker, lhs
     )
-    if federated_output:
+    if not federated_output:
         state.results_tbl.to_csv.assert_called_once_with(
             output_path / "tbl.csv",
             index=False,
@@ -515,7 +515,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
 
     if no_download_button:
         mocked_st.download_button.assert_not_called()
-        assert (tmp_path / "tbl.csv").exists() is federated_output
+        assert (tmp_path / "tbl.csv").exists() is not federated_output
         assert (tmp_path / report_name).exists() == has_diagnostics
         assert {
             file_path.relative_to(tmp_path).as_posix(): file_path.read_bytes()
@@ -525,7 +525,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
             assert "parameters.json" in archive_names
-            assert ("tbl.csv" in archive_names) is federated_output
+            assert ("tbl.csv" in archive_names) is not federated_output
             assert {
                 f"Main_OLS_Results/{filename}"
                 for filenames in statistical_maps.values()
