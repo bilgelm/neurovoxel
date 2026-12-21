@@ -18,11 +18,18 @@ import click
         "output directory"
     ),
 )
+@click.option(
+    "--federated-output",
+    is_flag=True,
+    help="Enable federated output",
+)
+
 def run_app(
     config_file: str | None = None,
     autoload: bool = False,
     debug: bool = False,
     no_download_button: bool | None = None,
+    federated_output: bool | None = None,
 ) -> None:
     """Start the NeuroVoxel streamlit app."""
     streamlit_app_path = "src/neurovoxel/app.py"
@@ -36,7 +43,13 @@ def run_app(
         "none",
     ]
     # if there are any options specified, need to first insert "--"
-    if config_file or autoload or debug or no_download_button:
+    if (
+        config_file
+        or autoload
+        or debug
+        or no_download_button
+        or federated_output
+    ):
         cmd = [*cmd, "--"]
         if config_file:
             cmd = [*cmd, "--config-file", config_file]
@@ -46,6 +59,8 @@ def run_app(
             cmd = [*cmd, "--debug"]
         if no_download_button:
             cmd = [*cmd, "--no-download-button"]
+        if federated_output:
+            cmd = [*cmd, "--federated_output"]
     subprocess.run(cmd, check=False)  # noqa: S603
 
 

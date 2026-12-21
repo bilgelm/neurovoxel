@@ -156,6 +156,7 @@ def _save_analysis_results(
     lhs: str,
     valid_outputdir: bool,
     no_download_button: bool = False,
+    federated_output: bool = False
 ) -> None:
     """Run the analysis and optionally save or package its outputs."""
     from neurovoxel.components.model_runner import (  # noqa: PLC0415
@@ -198,10 +199,16 @@ def _save_analysis_results(
             statistical_maps,
             "tbl.csv",
             atlasreader_output,
+            federated_output=federated_output,
         )
 
         save_parameters(outpath / "parameters.json", output_parameters)
-        st.session_state.results_tbl.to_csv(outpath / "tbl.csv", index=False)
+
+        if not federated_output:
+            st.session_state.results_tbl.to_csv(
+                outpath / "tbl.csv", index=False
+            )
+
         _save_ols_diagnostics(outpath)
 
         buffer = BytesIO()
@@ -244,6 +251,7 @@ def main(
     autoload: bool = False,
     debug: bool = False,
     no_download_button: bool = False,
+    federated_output: bool = False
 ) -> None:
     """Main entry point for the NeuroVoxel Streamlit app.
 
@@ -321,6 +329,7 @@ def main(
             lhs,
             valid_outputdir=valid_outputdir,
             no_download_button=no_download_button,
+            federated_output=federated_output
         )
         st.session_state.analysis_complete = True
 
@@ -362,6 +371,11 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Disable download button and automatically save to user-specified output directory",  # noqa: E501
     )
+    parser.add_argument(
+        "--federated_output",
+        action="store_true",
+        help="Enable federated output",
+    )
     return parser.parse_args()
 
 
@@ -372,4 +386,5 @@ if __name__ == "__main__":
         autoload=args.autoload,
         debug=args.debug,
         no_download_button=args.no_download_button,
+        federated_output=args.federated_output,
     )

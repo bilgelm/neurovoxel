@@ -43,12 +43,13 @@ def save_parameters(
         json.dump(data, f, indent=4)
 
 
-def parameter_output(
+def parameter_output(  # noqa: PLR0913
     paths: dict[str, str],
     analysis: dict[str, str | float | int | bool | None],
     statistical_maps: dict[str, list[str]],
     tabular_summary: str,
     atlasreader_output: list[str] | None,
+    federated_output: bool = False,
 ) -> dict[
     str,
     dict[str, str]
@@ -60,14 +61,17 @@ def parameter_output(
     | None,
 ]:
     """Return a dictionary of parameters for saving."""
-    return {
+    output = {
         "paths": paths,
         "analysis": analysis,
         "version": VERSION,
         "timestamp (UTC)": timestamp,
         "commit": commit,
         "statistical maps in Main_OLS_Results": statistical_maps,
-        "tabular summary in output folder": tabular_summary,
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,
     }
+    if not federated_output:
+        output["tabular summary in output folder"] = tabular_summary
+
+    return output
