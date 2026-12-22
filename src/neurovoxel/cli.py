@@ -23,7 +23,6 @@ import click
     is_flag=True,
     help="Enable federated output",
 )
-
 def run_app(
     config_file: str | None = None,
     autoload: bool = False,

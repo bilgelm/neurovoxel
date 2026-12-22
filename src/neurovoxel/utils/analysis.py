@@ -79,6 +79,19 @@ def get_masker(
     )
 
 
+def _drop_subject_terms(design_matrix: pd.DataFrame) -> pd.DataFrame:
+    """Remove subject-derived columns, including subject interactions."""
+    subject_columns = [
+        str(column)
+        for column in design_matrix.columns
+        if any(
+            component == "subject" or component.startswith("subject[")
+            for component in str(column).split(":")
+        )
+    ]
+    return design_matrix.drop(columns=subject_columns)
+
+
 def run_query(  # noqa: PLR0913, PLR0915
     query: str,
     root: Path,
@@ -168,7 +181,11 @@ def run_query(  # noqa: PLR0913, PLR0915
         + [col for col in tbl.columns if col not in ["subject", "session"]]
     ]
 
-    x_mat_mm = model_matrix(rhs, tbl, na_action="ignore")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    x_mat_mm = cast(
+        "pd.DataFrame",
+        model_matrix(rhs, tbl, na_action="ignore"),  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    )
+    x_mat_mm = _drop_subject_terms(x_mat_mm)
     x_mat = x_mat_mm.to_numpy()  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
 
     predictor_names: np.typing.NDArray[Any] = np.asarray(x_mat_mm.columns)  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]

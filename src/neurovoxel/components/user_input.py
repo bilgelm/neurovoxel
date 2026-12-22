@@ -328,12 +328,24 @@ def is_directory_empty(directory_path: Path) -> bool:
 
 
 def render_inference_choices(rhs: Index) -> None:
-    """Checkboxes based on user query for selecting variables to test."""
+    """Render inference choices, excluding subject terms from the choices."""
+    subject_terms = [
+        term
+        for term in rhs
+        if any(
+            component == "subject" or component.startswith("subject[")
+            for component in term.split(":")
+        )
+    ]
+    if subject_terms:
+        st.error("subject is an invalid variable for analysis")
+
     st.text("Select model terms for which to perform inference:")
     inference_terms: set[str] = set()
     num_var_cols = 4
     var_cols = st.columns(num_var_cols)
-    for i, indep_var in enumerate(rhs):
+    inference_candidates = [term for term in rhs if term not in subject_terms]
+    for i, indep_var in enumerate(inference_candidates):
         with var_cols[i % num_var_cols]:
             cbox = st.checkbox(
                 indep_var,

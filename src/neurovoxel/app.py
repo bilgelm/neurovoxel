@@ -156,7 +156,7 @@ def _save_analysis_results(
     lhs: str,
     valid_outputdir: bool,
     no_download_button: bool = False,
-    federated_output: bool = False
+    federated_output: bool = False,
 ) -> None:
     """Run the analysis and optionally save or package its outputs."""
     from neurovoxel.components.model_runner import (  # noqa: PLC0415
@@ -251,7 +251,7 @@ def main(
     autoload: bool = False,
     debug: bool = False,
     no_download_button: bool = False,
-    federated_output: bool = False
+    federated_output: bool = False,
 ) -> None:
     """Main entry point for the NeuroVoxel Streamlit app.
 
@@ -329,7 +329,7 @@ def main(
             lhs,
             valid_outputdir=valid_outputdir,
             no_download_button=no_download_button,
-            federated_output=federated_output
+            federated_output=federated_output,
         )
         st.session_state.analysis_complete = True
 
