@@ -295,7 +295,7 @@ def test_handle_query(
 
 
 @pytest.mark.parametrize("has_diagnostics", [False, True])
-@pytest.mark.parametrize("federated_output", [False, True])
+@pytest.mark.parametrize("federated_analysis", [False, True])
 @pytest.mark.parametrize(
     ("valid_outputdir", "run_atlasreader", "no_download_button"),
     [
@@ -312,7 +312,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     run_atlasreader: bool,
     no_download_button: bool,
     has_diagnostics: bool,
-    federated_output: bool,
+    federated_analysis: bool,
 ) -> None:
     """Verify ZIP download by default and direct saving in output mode.
 
@@ -425,7 +425,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         lhs,
         valid_outputdir,
         no_download_button,
-        federated_output,
+        federated_analysis,
     )
 
     mocked_runner.assert_called_once_with(lhs)
@@ -448,7 +448,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     mocked_save_maps.assert_called_once_with(
         nifti_output_path, state.result, sentinel.masker, lhs
     )
-    if not federated_output:
+    if not federated_analysis:
         state.results_tbl.to_csv.assert_called_once_with(
             output_path / "tbl.csv",
             index=False,
@@ -495,7 +495,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         statistical_maps,
         "tbl.csv",
         expected_atlas_output,
-        federated_output=federated_output,
+        federated_analysis=federated_analysis,
     )
     mocked_save_parameters.assert_called_once_with(
         output_path / "parameters.json",
@@ -515,7 +515,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
 
     if no_download_button:
         mocked_st.download_button.assert_not_called()
-        assert (tmp_path / "tbl.csv").exists() is not federated_output
+        assert (tmp_path / "tbl.csv").exists() is not federated_analysis
         assert (tmp_path / report_name).exists() == has_diagnostics
         assert {
             file_path.relative_to(tmp_path).as_posix(): file_path.read_bytes()
@@ -525,7 +525,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
             assert "parameters.json" in archive_names
-            assert ("tbl.csv" in archive_names) is not federated_output
+            assert ("tbl.csv" in archive_names) is not federated_analysis
             assert {
                 f"Main_OLS_Results/{filename}"
                 for filenames in statistical_maps.values()
@@ -651,7 +651,7 @@ def app_mocks(
 @pytest.mark.parametrize("use_config", [False, True])
 @pytest.mark.parametrize("debug", [False, True])
 @pytest.mark.parametrize("no_download_button", [False, True])
-@pytest.mark.parametrize("federated_output", [False, True])
+@pytest.mark.parametrize("federated_analysis", [False, True])
 def test_main_success(  # noqa: PLR0913
     app_mocks: tuple[MagicMock, dict[str, Mock]],
     tmp_path: Path,
@@ -659,7 +659,7 @@ def test_main_success(  # noqa: PLR0913
     use_config: bool,
     debug: bool,
     no_download_button: bool,
-    federated_output: bool,
+    federated_analysis: bool,
 ) -> None:
     """Verify configuration, UI rendering, loading,.
 
@@ -683,7 +683,7 @@ def test_main_success(  # noqa: PLR0913
         autoload=autoload,
         debug=debug,
         no_download_button=no_download_button,
-        federated_output=federated_output,
+        federated_analysis=federated_analysis,
     )
 
     mocked_st.set_page_config.assert_called_once_with(
@@ -733,7 +733,7 @@ def test_main_success(  # noqa: PLR0913
         "subject",
         valid_outputdir=no_download_button,
         no_download_button=no_download_button,
-        federated_output=federated_output,
+        federated_analysis=federated_analysis,
     )
     helpers["_render_analysis_results"].assert_called_once_with(
         no_download_button=no_download_button,

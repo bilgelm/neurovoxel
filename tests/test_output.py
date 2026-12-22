@@ -32,11 +32,11 @@ def test_save_parameters(tmp_path: Path) -> None:
     "atlasreader_output",
     [None, [], ["atlasreader/report.csv"]],
 )
-@pytest.mark.parametrize("federated_output", [False, True])
+@pytest.mark.parametrize("federated_analysis", [False, True])
 def test_parameter_output(
     monkeypatch: pytest.MonkeyPatch,
     atlasreader_output: list[str] | None,
-    federated_output: bool,
+    federated_analysis: bool,
 ) -> None:
     """Verify that parameter output includes the expected metadata."""
     paths = {"outputdir": "/data/output"}
@@ -58,7 +58,7 @@ def test_parameter_output(
         statistical_maps=statistical_maps,
         tabular_summary="summary.csv",
         atlasreader_output=atlasreader_output,
-        federated_output=federated_output,
+        federated_analysis=federated_analysis,
     )
 
     expected = {
@@ -71,7 +71,7 @@ def test_parameter_output(
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,
     }
-    if not federated_output:
+    if not federated_analysis:
         expected["tabular summary in output folder"] = "summary.csv"
 
     assert result == expected

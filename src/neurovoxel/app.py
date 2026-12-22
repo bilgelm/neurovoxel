@@ -156,7 +156,7 @@ def _save_analysis_results(
     lhs: str,
     valid_outputdir: bool,
     no_download_button: bool = False,
-    federated_output: bool = False,
+    federated_analysis: bool = False,
 ) -> None:
     """Run the analysis and optionally save or package its outputs."""
     from neurovoxel.components.model_runner import (  # noqa: PLC0415
@@ -199,12 +199,12 @@ def _save_analysis_results(
             statistical_maps,
             "tbl.csv",
             atlasreader_output,
-            federated_output=federated_output,
+            federated_analysis=federated_analysis,
         )
 
         save_parameters(outpath / "parameters.json", output_parameters)
 
-        if not federated_output:
+        if not federated_analysis:
             st.session_state.results_tbl.to_csv(
                 outpath / "tbl.csv", index=False
             )
@@ -251,7 +251,7 @@ def main(
     autoload: bool = False,
     debug: bool = False,
     no_download_button: bool = False,
-    federated_output: bool = False,
+    federated_analysis: bool = False,
 ) -> None:
     """Main entry point for the NeuroVoxel Streamlit app.
 
@@ -329,7 +329,7 @@ def main(
             lhs,
             valid_outputdir=valid_outputdir,
             no_download_button=no_download_button,
-            federated_output=federated_output,
+            federated_analysis=federated_analysis,
         )
         st.session_state.analysis_complete = True
 
@@ -372,9 +372,9 @@ def _parse_args() -> argparse.Namespace:
         help="Disable download button and automatically save to user-specified output directory",  # noqa: E501
     )
     parser.add_argument(
-        "--federated_output",
+        "--federated_analysis",
         action="store_true",
-        help="Enable federated output",
+        help="Enable federated analysis",
     )
     return parser.parse_args()
 
@@ -386,5 +386,5 @@ if __name__ == "__main__":
         autoload=args.autoload,
         debug=args.debug,
         no_download_button=args.no_download_button,
-        federated_output=args.federated_output,
+        federated_analysis=args.federated_analysis,
     )

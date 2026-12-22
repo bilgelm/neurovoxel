@@ -49,7 +49,7 @@ def parameter_output(  # noqa: PLR0913
     statistical_maps: dict[str, list[str]],
     tabular_summary: str,
     atlasreader_output: list[str] | None,
-    federated_output: bool = False,
+    federated_analysis: bool = False,
 ) -> dict[
     str,
     dict[str, str]
@@ -71,7 +71,7 @@ def parameter_output(  # noqa: PLR0913
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,
     }
-    if not federated_output:
+    if not federated_analysis:
         output["tabular summary in output folder"] = tabular_summary
 
     return output
