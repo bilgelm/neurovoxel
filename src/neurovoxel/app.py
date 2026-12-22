@@ -372,7 +372,7 @@ def _parse_args() -> argparse.Namespace:
         help="Disable download button and automatically save to user-specified output directory",  # noqa: E501
     )
     parser.add_argument(
-        "--federated_analysis",
+        "--federated-analysis",
         action="store_true",
         help="Enable federated analysis",
     )
