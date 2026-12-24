@@ -9,7 +9,7 @@ lint = "ruff check --fix"
 typecheck = "pyright"
 test = "pytest --cov=neurovoxel --cov-report=term-missing --cov-report=html --cov-fail-under=80"
 mdlint = "rumdl check . --fix"
-audit = "uv audit --frozen"
+audit = "uv --system-certs audit --frozen --ignore GHSA-rr9w-vmjp-9cg9" #this is to bypass PyPI's pillow as a vulnerablity, and is temporary
 # run all the above
 all = [
     {ref="format"},

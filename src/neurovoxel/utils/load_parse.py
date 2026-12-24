@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from neurovoxel.utils import SCHEMA
+from neurovoxel.utils.formula import columns_using_variable
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -117,7 +118,7 @@ def parse_query(
     query: str,
     allowed_lhs_values: list[str],
     rhs_df: pd.DataFrame,
-) -> tuple[str, pd.Index]:
+) -> tuple[str, pd.Index, set[str]]:
     """Parse query to extract the left and right hand side."""
     if "~" in query:
         lhs, rhs = query.split("~")
@@ -131,7 +132,14 @@ def parse_query(
         )
 
         x_mat = model_matrix(rhs, rhs_df)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        return lhs, x_mat.columns  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        subject_columns = columns_using_variable(
+            cast("object", x_mat), "subject"
+        )
+        return (
+            lhs,
+            x_mat.columns,  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            subject_columns,
+        )
 
     msg = "Invalid formula syntax: formula should contain '~'"
     raise ValueError(msg)

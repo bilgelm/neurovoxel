@@ -29,6 +29,15 @@ from neurovoxel.utils.load_parse import (
     parse_layout,
     parse_query,
 )
+from neurovoxel.utils.model_diagnostics import (
+    generate_ols_results_pdf,
+    save_ols_diagnostic_maps,
+)
+from neurovoxel.utils.output import (
+    parameter_output,
+    save_parameters,
+)
+from neurovoxel.utils.viz import save_all_maps
 
 if TYPE_CHECKING:
     from neurovoxel.utils.model_diagnostics import StatValues
@@ -66,12 +75,12 @@ def _handle_query() -> tuple[str | None, object | None]:
     if query:
         st.session_state.analysis["query"] = query
         if "entity_df" in st.session_state:
-            lhs, rhs = parse_query(
+            lhs, rhs, subject_columns = parse_query(
                 st.session_state.analysis["query"],
                 st.session_state.entity_df["name"].tolist(),
                 st.session_state.source_tbl,
             )
-            render_inference_choices(rhs)
+            render_inference_choices(rhs, subject_columns)
     return lhs, rhs
 
 
@@ -94,15 +103,18 @@ def _save_ols_diagnostics(outpath: Path) -> None:
         }
 
     if stat_values:
-        from neurovoxel.utils.model_diagnostics import (  # noqa: PLC0415
-            generate_ols_results_pdf,
-        )
-
+        md_path = outpath / "Model Diagnostics"
+        md_path.mkdir(parents=True, exist_ok=True)
         generate_ols_results_pdf(
             stat_values=stat_values,
             masker=st.session_state.masker,
             bg_img=st.session_state.get("paths", {}).get("template"),
-            output_path=outpath / "ols_results.pdf",
+            output_path=md_path / "model_diagnostic_summary.pdf",
+        )
+        save_ols_diagnostic_maps(
+            stat_values=stat_values,
+            masker=st.session_state.masker,
+            output_dir=md_path,
         )
 
 
@@ -144,6 +156,7 @@ def _save_analysis_results(
     lhs: str,
     valid_outputdir: bool,
     no_download_button: bool = False,
+    federated_analysis: bool = False,
 ) -> None:
     """Run the analysis and optionally save or package its outputs."""
     from neurovoxel.components.model_runner import (  # noqa: PLC0415
@@ -154,12 +167,6 @@ def _save_analysis_results(
 
     if no_download_button and not valid_outputdir:
         return
-
-    from neurovoxel.utils.output import (  # noqa: PLC0415
-        parameter_output,
-        save_parameters,
-    )
-    from neurovoxel.utils.viz import save_all_maps  # noqa: PLC0415
 
     with TemporaryDirectory() as temporary_directory:
         outpath = (
@@ -192,10 +199,16 @@ def _save_analysis_results(
             statistical_maps,
             "tbl.csv",
             atlasreader_output,
+            federated_analysis=federated_analysis,
         )
 
         save_parameters(outpath / "parameters.json", output_parameters)
-        st.session_state.results_tbl.to_csv(outpath / "tbl.csv", index=False)
+
+        if not federated_analysis:
+            st.session_state.results_tbl.to_csv(
+                outpath / "tbl.csv", index=False
+            )
+
         _save_ols_diagnostics(outpath)
 
         buffer = BytesIO()
@@ -238,6 +251,7 @@ def main(
     autoload: bool = False,
     debug: bool = False,
     no_download_button: bool = False,
+    federated_analysis: bool = False,
 ) -> None:
     """Main entry point for the NeuroVoxel Streamlit app.
 
@@ -315,6 +329,7 @@ def main(
             lhs,
             valid_outputdir=valid_outputdir,
             no_download_button=no_download_button,
+            federated_analysis=federated_analysis,
         )
         st.session_state.analysis_complete = True
 
@@ -356,6 +371,11 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Disable download button and automatically save to user-specified output directory",  # noqa: E501
     )
+    parser.add_argument(
+        "--federated-analysis",
+        action="store_true",
+        help="Enable federated analysis",
+    )
     return parser.parse_args()
 
 
@@ -366,4 +386,5 @@ if __name__ == "__main__":
         autoload=args.autoload,
         debug=args.debug,
         no_download_button=args.no_download_button,
+        federated_analysis=args.federated_analysis,
     )
