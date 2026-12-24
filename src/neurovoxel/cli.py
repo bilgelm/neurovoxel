@@ -59,7 +59,7 @@ def run_app(
         if no_download_button:
             cmd = [*cmd, "--no-download-button"]
         if federated_analysis:
-            cmd = [*cmd, "--federated_analysis"]
+            cmd = [*cmd, "--federated-analysis"]
     subprocess.run(cmd, check=False)  # noqa: S603
 
 
