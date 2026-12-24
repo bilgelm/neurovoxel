@@ -26,4 +26,4 @@ def test_run_app_forwards_federated_analysis(
 
     assert result.exit_code == 0
     command = mocked_run.call_args.args[0]
-    assert command[-2:] == ["--", "--federated_analysis"]
+    assert command[-2:] == ["--", "--federated-analysis"]
