@@ -75,12 +75,12 @@ def _handle_query() -> tuple[str | None, object | None]:
     if query:
         st.session_state.analysis["query"] = query
         if "entity_df" in st.session_state:
-            lhs, rhs = parse_query(
+            lhs, rhs, subject_columns = parse_query(
                 st.session_state.analysis["query"],
                 st.session_state.entity_df["name"].tolist(),
                 st.session_state.source_tbl,
             )
-            render_inference_choices(rhs)
+            render_inference_choices(rhs, subject_columns)
     return lhs, rhs
 
 

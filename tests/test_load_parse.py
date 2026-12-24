@@ -162,11 +162,12 @@ def tabular() -> pd.DataFrame:
 
 def test_parse_query(tabular: pd.DataFrame) -> None:
     """Test parsing a query."""
-    lhs, x_mat_columns = mod.parse_query(
+    lhs, x_mat_columns, subject_columns = mod.parse_query(
         "T1w ~ age", ["T1w", "FLAIR", "dwi"], tabular
     )
     assert lhs == "T1w"
     assert x_mat_columns.tolist() == ["Intercept", "age"]
+    assert subject_columns == set()
 
 
 def test_parse_query_invalid_rhs(tabular: pd.DataFrame) -> None:

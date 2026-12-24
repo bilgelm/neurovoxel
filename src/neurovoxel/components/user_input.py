@@ -327,16 +327,12 @@ def is_directory_empty(directory_path: Path) -> bool:
     return not any(directory_path.iterdir())
 
 
-def render_inference_choices(rhs: Index) -> None:
+def render_inference_choices(
+    rhs: Index,
+    subject_terms: set[str] | None = None,
+) -> None:
     """Render inference choices, excluding subject terms from the choices."""
-    subject_terms = [
-        term
-        for term in rhs
-        if any(
-            component == "subject" or component.startswith("subject[")
-            for component in term.split(":")
-        )
-    ]
+    subject_terms = subject_terms or set()
     if subject_terms:
         st.error("subject is an invalid variable for analysis")
 

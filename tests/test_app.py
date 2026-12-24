@@ -260,7 +260,7 @@ def test_handle_query(
     state.source_tbl = sentinel.source_table
 
     mocked_parse_query: Mock = Mock(
-        return_value=("subject", sentinel.rhs),
+        return_value=("subject", sentinel.rhs, sentinel.subject_columns),
     )
     mocked_render: Mock = Mock()
 
@@ -283,7 +283,10 @@ def test_handle_query(
             ["subject", "session"],
             sentinel.source_table,
         )
-        mocked_render.assert_called_once_with(sentinel.rhs)
+        mocked_render.assert_called_once_with(
+            sentinel.rhs,
+            sentinel.subject_columns,
+        )
         assert result == ("subject", sentinel.rhs)
     else:
         mocked_parse_query.assert_not_called()
