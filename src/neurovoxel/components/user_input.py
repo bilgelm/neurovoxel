@@ -334,7 +334,7 @@ def render_inference_choices(
     """Render inference choices, excluding subject terms from the choices."""
     subject_terms = subject_terms or set()
     if subject_terms:
-        st.error("subject is an invalid variable for analysis")
+        st.error("'subject' is an invalid variable for analysis")
 
     st.text("Select model terms for which to perform inference:")
     inference_terms: set[str] = set()
