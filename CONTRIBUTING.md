@@ -92,14 +92,16 @@ Change some code, open a PR and wait for the green tick!
 
 It also has a Dockerfile that you can try out as follows:
 
-1. Build it
+1. Build it:
 
 ```bash
 docker build --tag neurovoxel .
 ```
 
-2. Run it
+2. Run it, publishing the container port 8501 to host port 8501:
 
 ```bash
 docker run -p 8501:8501 --rm neurovoxel
 ```
+
+Open <http://localhost:8501> after running it.
