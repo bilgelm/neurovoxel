@@ -37,6 +37,7 @@ from neurovoxel.utils import (
     STANDARDIZATION_OPTS,
     ZERO_VOXEL_OPTS,
 )
+from neurovoxel.utils.formula import validate_query_subject
 
 MIN_N_OBS = 10  # minimum number of observations required for analysis
 
@@ -95,11 +96,16 @@ def run_query(  # noqa: PLR0913, PLR0915
     voxelwise_standardization: str = STANDARDIZATION_OPTS[0],  # pyright: ignore[reportUnknownParameterType, reportInvalidTypeForm]
 ) -> tuple[PermutedOLSResult, pd.DataFrame]:
     """Run permuted OLS given a query, BIDS dataset, and tabular data file."""
+    validate_query_subject(query)
     if "~" not in query:
         msg = "Invalid formula syntax"
         raise ValueError(msg)
 
-    tbl_vars: set[str] = Formula(query).rhs.required_variables  # pyright: ignore[reportUnknownVariableType, reportAbstractUsage, reportUnknownMemberType, reportAttributeAccessIssue]
+    formula_variables = cast(
+        "set[str]",
+        Formula(query).rhs.required_variables,  # pyright: ignore[reportUnknownVariableType, reportAbstractUsage, reportUnknownMemberType, reportAttributeAccessIssue]
+    )
+    tbl_vars = formula_variables.copy()
     # verify that each inference_term is in tbl_vars
 
     tbl_vars.update(["subject", "session"])  # pyright: ignore[reportUnknownMemberType]
@@ -168,7 +174,10 @@ def run_query(  # noqa: PLR0913, PLR0915
         + [col for col in tbl.columns if col not in ["subject", "session"]]
     ]
 
-    x_mat_mm = model_matrix(rhs, tbl, na_action="ignore")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    x_mat_mm = cast(
+        "pd.DataFrame",
+        model_matrix(rhs, tbl, na_action="ignore"),  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    )
     x_mat = x_mat_mm.to_numpy()  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
 
     predictor_names: np.typing.NDArray[Any] = np.asarray(x_mat_mm.columns)  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]

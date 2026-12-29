@@ -228,11 +228,20 @@ def test_run_query_aligns_rows_and_selects_inference_term(  # noqa: C901
     assert len(final_tbl) == expected_final_tbl_rows
 
 
-def test_run_query_invalid_formula(tmp_path: Path) -> None:
-    """Ensure malformed formulas raise a clear ValueError."""
-    with pytest.raises(ValueError, match="Invalid formula syntax"):
+@pytest.mark.parametrize(
+    ("query", "message"),
+    [
+        ("image age", "Invalid formula syntax"),
+        ("image ~ age + C(subject):age", "'subject' is not allowed"),
+    ],
+)
+def test_run_query_invalid_formula(
+    tmp_path: Path, query: str, message: str
+) -> None:
+    """Ensure invalid queries raise a clear ValueError before analysis."""
+    with pytest.raises(ValueError, match=message):
         mod.run_query(
-            query="image age",  # No ~
+            query=query,
             root=tmp_path,
             inference_terms={"age"},
             tbl=pd.DataFrame(),

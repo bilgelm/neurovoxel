@@ -1,7 +1,9 @@
 """Unit Test for the output module."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -32,9 +34,11 @@ def test_save_parameters(tmp_path: Path) -> None:
     "atlasreader_output",
     [None, [], ["atlasreader/report.csv"]],
 )
+@pytest.mark.parametrize("federated_analysis", [False, True])
 def test_parameter_output(
     monkeypatch: pytest.MonkeyPatch,
     atlasreader_output: list[str] | None,
+    federated_analysis: bool,
 ) -> None:
     """Verify that parameter output includes the expected metadata."""
     paths = {"outputdir": "/data/output"}
@@ -44,28 +48,39 @@ def test_parameter_output(
     }
     statistical_maps = {"age": ["age/beta.nii.gz", "age/pvalue.nii.gz"]}
     packages = {"numpy": "test-version"}
+    now = Mock(
+        side_effect=[
+            datetime(2026, 10, 26, 12, tzinfo=UTC),
+            datetime(2026, 10, 28, 15, 30, tzinfo=UTC),
+        ]
+    )
 
     monkeypatch.setattr(mod, "VERSION", "1.0.0")
-    monkeypatch.setattr(mod, "timestamp", "2026-10-26T12:00:00")
+    monkeypatch.setattr(mod, "datetime", Mock(now=now))
     monkeypatch.setattr(mod, "commit", "abc123")
     monkeypatch.setattr(mod, "packages", packages)
 
-    result = mod.parameter_output(
-        paths=paths,
-        analysis=analysis,
-        statistical_maps=statistical_maps,
-        tabular_summary="summary.csv",
-        atlasreader_output=atlasreader_output,
-    )
-
-    assert result == {
+    expected = {
         "paths": paths,
         "analysis": analysis,
         "version": "1.0.0",
-        "timestamp (UTC)": "2026-10-26T12:00:00",
         "commit": "abc123",
         "statistical maps in Main_OLS_Results": statistical_maps,
-        "tabular summary in output folder": "summary.csv",
         "atlasreader output in output folder": atlasreader_output,
         "packages": packages,
     }
+    if not federated_analysis:
+        expected["tabular summary in output folder"] = "summary.csv"
+
+    for timestamp in ("2026-10-26 12:00:00", "2026-10-28 15:30:00"):
+        result = mod.parameter_output(
+            paths=paths,
+            analysis=analysis,
+            statistical_maps=statistical_maps,
+            tabular_summary="summary.csv",
+            atlasreader_output=atlasreader_output,
+            federated_analysis=federated_analysis,
+        )
+        assert result == {**expected, "timestamp (UTC)": timestamp}
+
+    assert now.call_args_list == [call(UTC), call(UTC)]

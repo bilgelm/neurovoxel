@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -251,22 +250,9 @@ def render_analysis_param_input(autoload: bool = False) -> None:
             "cluster_extent_voxels",
             st.session_state.analysis.get("cluster_extent", 0),
         )
-        st.session_state.setdefault(
-            "cluster_extent_mm3",
-            float(st.session_state["cluster_extent_voxels"] * voxel_volume),
+        st.session_state["cluster_extent_mm3"] = float(
+            st.session_state["cluster_extent_voxels"] * voxel_volume
         )
-
-        def voxels_to_mm3() -> None:
-            voxel_volume = st.session_state.analysis["voxel_size"] ** 3
-            st.session_state["cluster_extent_mm3"] = float(
-                st.session_state["cluster_extent_voxels"] * voxel_volume
-            )
-
-        def mm3_to_voxels() -> None:
-            voxel_volume = st.session_state.analysis["voxel_size"] ** 3
-            st.session_state["cluster_extent_voxels"] = ceil(
-                st.session_state["cluster_extent_mm3"] / voxel_volume
-            )
 
         subcol1, subcol2 = st.columns(2)
 
@@ -276,7 +262,6 @@ def render_analysis_param_input(autoload: bool = False) -> None:
                 min_value=0,
                 step=1,
                 key="cluster_extent_voxels",
-                on_change=voxels_to_mm3,
             )
 
         with subcol2:
@@ -285,7 +270,7 @@ def render_analysis_param_input(autoload: bool = False) -> None:
                 min_value=0.0,
                 step=1.0,
                 key="cluster_extent_mm3",
-                on_change=mm3_to_voxels,
+                disabled=True,
             )
 
 
@@ -343,7 +328,7 @@ def is_directory_empty(directory_path: Path) -> bool:
 
 
 def render_inference_choices(rhs: Index) -> None:
-    """Checkboxes based on user query for selecting variables to test."""
+    """Render inference choices for the validated query."""
     st.text("Select model terms for which to perform inference:")
     inference_terms: set[str] = set()
     num_var_cols = 4

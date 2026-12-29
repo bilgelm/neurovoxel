@@ -169,6 +169,27 @@ def test_parse_query(tabular: pd.DataFrame) -> None:
     assert x_mat_columns.tolist() == ["Intercept", "age"]
 
 
+@pytest.mark.parametrize(
+    "rhs", ["subject", "age:subject", "C(`subject`)", "age - subject", "."]
+)
+def test_parse_query_rejects_subject(tabular: pd.DataFrame, rhs: str) -> None:
+    """Reject direct, transformed, and implicit subject references."""
+    with pytest.raises(ValueError, match="'subject' is not allowed"):
+        mod.parse_query(f"T1w ~ {rhs}", ["T1w"], tabular)
+
+
+def test_parse_query_accepts_similar_variable_name(
+    tabular: pd.DataFrame,
+) -> None:
+    """Allow identifiers that merely contain the word subject."""
+    _, columns = mod.parse_query(
+        "T1w ~ subject_age",
+        ["T1w"],
+        tabular.rename(columns={"age": "subject_age"}),
+    )
+    assert columns.tolist() == ["Intercept", "subject_age"]
+
+
 def test_parse_query_invalid_rhs(tabular: pd.DataFrame) -> None:
     """Test parsing a query: invalid case."""
     with pytest.raises(FactorEvaluationError):

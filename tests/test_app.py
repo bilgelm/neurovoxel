@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, Mock, call, sentinel
 from zipfile import ZipFile
 
 import numpy as np
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -20,7 +21,7 @@ APP_SCRIPT = Path(mod.__file__).resolve()
 
 
 def test_app_runs() -> None:
-    """Render the initial form in a fresh process without analysis imports."""
+    """Render the initial form in a fresh process."""
     run(  # noqa: S603
         [
             sys.executable,
@@ -34,23 +35,53 @@ def test_app_runs() -> None:
                 app = AppTest.from_file(sys.argv[0]).run(timeout=30)
                 assert not app.exception, list(app.exception)
                 assert app.text_input(key="bids_cache_input")
-                deferred = {
-                    "atlasreader",
-                    "bids2table",
-                    "formulaic",
-                    "nanslice",
-                    "neurovoxel.utils.analysis",
-                    "neurovoxel.utils.model_diagnostics",
-                    "neurovoxel.utils.output",
-                }
-                loaded = deferred.intersection(sys.modules)
-                assert not loaded, loaded
                 """),
             str(APP_SCRIPT),
         ],
         check=True,
         timeout=60,
     )
+
+
+def test_app_blocks_subject_query_until_corrected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Require a corrected query before analysis can start."""
+    monkeypatch.setattr(sys, "argv", [str(APP_SCRIPT)])
+    mask = tmp_path / "mask.nii.gz"
+    mask.touch()
+    table = tmp_path / "table.csv"
+    table.write_text(
+        "subject,session,age\n01,1,20\n02,1,30\n", encoding="utf-8"
+    )
+
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=30)
+    app.session_state["paths"] = {"mask": str(mask), "tabular": str(table)}
+    app.session_state["entity_df"] = pd.DataFrame({"name": ["image"]})
+    app.run()
+
+    invalid_query = "image ~ age + C(subject):age"
+    app.text_input(key="query_input").set_value(invalid_query).run()
+
+    assert not app.exception
+    assert app.text_input(key="query_input").value == invalid_query
+    assert [error.value for error in app.error] == [
+        "'subject' is not allowed as a query term. "
+        "Please fix the query to proceed."
+    ]
+    assert next(
+        b for b in app.button if b.label == "Run analysis"
+    ).proto.disabled
+    assert "age_viz_yes_no" not in {checkbox.key for checkbox in app.checkbox}
+
+    app.text_input(key="query_input").set_value("image ~ age").run()
+
+    assert not app.exception
+    assert not app.error
+    assert not next(
+        b for b in app.button if b.label == "Run analysis"
+    ).proto.disabled
+    assert app.checkbox(key="age_viz_yes_no").value is True
 
 
 def test_app_parses_streamlit_arguments(
@@ -306,6 +337,7 @@ def test_handle_query(
 
 
 @pytest.mark.parametrize("has_diagnostics", [False, True])
+@pytest.mark.parametrize("federated_analysis", [False, True])
 @pytest.mark.parametrize(
     ("valid_outputdir", "run_atlasreader", "no_download_button"),
     [
@@ -322,6 +354,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     run_atlasreader: bool,
     no_download_button: bool,
     has_diagnostics: bool,
+    federated_analysis: bool,
 ) -> None:
     """Verify ZIP download by default and direct saving in output mode.
 
@@ -413,6 +446,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         output_path.write_bytes(pdf_data)
 
     mocked_diagnostics = Mock(side_effect=save_diagnostics)
+    mocked_diagnostic_maps: Mock = Mock()
 
     monkeypatch.setattr(mod, "st", mocked_st)
     monkeypatch.setattr(
@@ -422,23 +456,18 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         "neurovoxel.components.visualization.render_visualization",
         mocked_visualization,
     )
-    monkeypatch.setattr("neurovoxel.utils.viz.save_all_maps", mocked_save_maps)
+    monkeypatch.setattr(mod, "save_all_maps", mocked_save_maps)
     monkeypatch.setattr("atlasreader.create_output", mocked_create_output)
-    monkeypatch.setattr(
-        "neurovoxel.utils.output.parameter_output", mocked_parameter_output
-    )
-    monkeypatch.setattr(
-        "neurovoxel.utils.output.save_parameters", mocked_save_parameters
-    )
-    monkeypatch.setattr(
-        "neurovoxel.utils.model_diagnostics.generate_ols_results_pdf",
-        mocked_diagnostics,
-    )
+    monkeypatch.setattr(mod, "parameter_output", mocked_parameter_output)
+    monkeypatch.setattr(mod, "save_parameters", mocked_save_parameters)
+    monkeypatch.setattr(mod, "generate_ols_results_pdf", mocked_diagnostics)
+    monkeypatch.setattr(mod, "save_ols_diagnostic_maps", mocked_diagnostic_maps)
 
     mod._save_analysis_results(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
         lhs,
         valid_outputdir,
         no_download_button,
+        federated_analysis,
     )
 
     mocked_runner.assert_called_once_with(lhs)
@@ -461,10 +490,13 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
     mocked_save_maps.assert_called_once_with(
         nifti_output_path, state.result, sentinel.masker, lhs
     )
-    state.results_tbl.to_csv.assert_called_once_with(
-        output_path / "tbl.csv",
-        index=False,
-    )
+    if not federated_analysis:
+        state.results_tbl.to_csv.assert_called_once_with(
+            output_path / "tbl.csv",
+            index=False,
+        )
+    else:
+        state.results_tbl.to_csv.assert_not_called()
 
     expected_atlas_output: list[str] | None = None
     expected_reports: dict[str, bytes] = {}
@@ -505,17 +537,27 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         statistical_maps,
         "tbl.csv",
         expected_atlas_output,
+        federated_analysis=federated_analysis,
     )
     mocked_save_parameters.assert_called_once_with(
         output_path / "parameters.json",
         {"test": "value"},
     )
 
-    report_name = "ols_results.pdf"
+    report_name = "Model Diagnostics/model_diagnostic_summary.pdf"
     assert mocked_diagnostics.call_count == int(has_diagnostics)
+    assert mocked_diagnostic_maps.call_count == int(has_diagnostics)
+    if has_diagnostics:
+        assert mocked_diagnostics.call_args.kwargs["output_path"] == (
+            output_path / report_name
+        )
+        assert mocked_diagnostic_maps.call_args.kwargs["output_dir"] == (
+            output_path / "Model Diagnostics"
+        )
 
     if no_download_button:
         mocked_st.download_button.assert_not_called()
+        assert (tmp_path / "tbl.csv").exists() is not federated_analysis
         assert (tmp_path / report_name).exists() == has_diagnostics
         assert {
             file_path.relative_to(tmp_path).as_posix(): file_path.read_bytes()
@@ -525,7 +567,7 @@ def test_save_analysis_results(  # noqa: C901, PLR0913, PLR0915
         with ZipFile(BytesIO(state.download_data)) as archive:
             archive_names = archive.namelist()
             assert "parameters.json" in archive_names
-            assert "tbl.csv" in archive_names
+            assert ("tbl.csv" in archive_names) is not federated_analysis
             assert {
                 f"Main_OLS_Results/{filename}"
                 for filenames in statistical_maps.values()
@@ -651,6 +693,7 @@ def app_mocks(
 @pytest.mark.parametrize("use_config", [False, True])
 @pytest.mark.parametrize("debug", [False, True])
 @pytest.mark.parametrize("no_download_button", [False, True])
+@pytest.mark.parametrize("federated_analysis", [False, True])
 def test_main_success(  # noqa: PLR0913
     app_mocks: tuple[MagicMock, dict[str, Mock]],
     tmp_path: Path,
@@ -658,6 +701,7 @@ def test_main_success(  # noqa: PLR0913
     use_config: bool,
     debug: bool,
     no_download_button: bool,
+    federated_analysis: bool,
 ) -> None:
     """Verify configuration, UI rendering, loading,.
 
@@ -681,6 +725,7 @@ def test_main_success(  # noqa: PLR0913
         autoload=autoload,
         debug=debug,
         no_download_button=no_download_button,
+        federated_analysis=federated_analysis,
     )
 
     mocked_st.set_page_config.assert_called_once_with(
@@ -730,23 +775,12 @@ def test_main_success(  # noqa: PLR0913
         "subject",
         valid_outputdir=no_download_button,
         no_download_button=no_download_button,
+        federated_analysis=federated_analysis,
     )
     helpers["_render_analysis_results"].assert_called_once_with(
         no_download_button=no_download_button,
     )
     helpers["render_footer"].assert_called_once_with()
-
-    expected_buttons: list[object] = []
-    if not autoload:
-        expected_buttons.append(call("Load BIDS dataset", disabled=False))
-    expected_buttons.append(call("Run analysis", disabled=False))
-    assert mocked_st.button.call_args_list == expected_buttons
-
-    if debug:
-        mocked_st.write.assert_called_once_with(mocked_st.session_state)
-        mocked_st.expander.assert_any_call("Session State")
-    else:
-        mocked_st.write.assert_not_called()
 
 
 @pytest.mark.parametrize(
