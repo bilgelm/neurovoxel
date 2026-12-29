@@ -5,7 +5,7 @@ neuroimaging measures with non-imaging variables.
 
 ## Requirements
 
-_NeuroVoxel_ requires Python 3.13+ and the following modules:
+_NeuroVoxel_ requires Python 3.13.x. Its key direct dependencies include:
 `nilearn` for neuroimage I/O, visualization, and statistical analysis,
 `nanslice` for dual-coded statistical map visualization,
 `streamlit` for the web app, and
@@ -13,23 +13,24 @@ _NeuroVoxel_ requires Python 3.13+ and the following modules:
 
 ## 💾 Installation
 
-You can install _NeuroVoxel_ via pip after cloning the repository:
+Install [uv], then clone the repository and sync the project environment:
 
 ```bash
 git clone https://github.com/bilgelm/neurovoxel.git
-pip install -e neurovoxel
+cd neurovoxel
+uv sync
 ```
+
+`uv sync` installs the project and its dependencies from `uv.lock`, including
+the development dependency group.
 
 ## 🚀 Usage
 
 From the command line:
 
 ```bash
-python -m neurovoxel-app
-
-# or
-
-neurovoxel-app
+uv run neurovoxel --help
+uv run neurovoxel-app
 ```
 
 ## Contributing
@@ -54,6 +55,7 @@ This project was generated from [@carderne]'s [Postmodern Python template].
 [@carderne]: https://github.com/carderne
 [Postmodern Python template]: https://github.com/carderne/postmodern-python
 [file an issue]: https://github.com/bilgelm/neurovoxel/issues
+[uv]: https://docs.astral.sh/uv/getting-started/installation/
 
 <!-- github-only -->
 
