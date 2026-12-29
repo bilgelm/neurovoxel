@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 VERSION = version("Neurovoxel")
-timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 packages = {dist.metadata["Name"]: dist.version for dist in distributions()}
 
 
@@ -65,7 +64,7 @@ def parameter_output(  # noqa: PLR0913
         "paths": paths,
         "analysis": analysis,
         "version": VERSION,
-        "timestamp (UTC)": timestamp,
+        "timestamp (UTC)": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
         "commit": commit,
         "statistical maps in Main_OLS_Results": statistical_maps,
         "atlasreader output in output folder": atlasreader_output,
