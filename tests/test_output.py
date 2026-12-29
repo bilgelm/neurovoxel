@@ -1,9 +1,7 @@
 """Unit Test for the output module."""
 
 import json
-from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 
@@ -50,11 +48,7 @@ def test_parameter_output(
     packages = {"numpy": "test-version"}
 
     monkeypatch.setattr(mod, "VERSION", "1.0.0")
-    mocked_datetime: Mock = Mock()
-    mocked_datetime.now.return_value = datetime(
-        2026, 10, 26, 12, 0, 0, tzinfo=UTC
-    )
-    monkeypatch.setattr(mod, "datetime", mocked_datetime)
+    monkeypatch.setattr(mod, "timestamp", "2026-10-26T12:00:00")
     monkeypatch.setattr(mod, "commit", "abc123")
     monkeypatch.setattr(mod, "packages", packages)
 
@@ -66,13 +60,12 @@ def test_parameter_output(
         atlasreader_output=atlasreader_output,
         federated_analysis=federated_analysis,
     )
-    mocked_datetime.now.assert_called_once_with(UTC)
 
     expected = {
         "paths": paths,
         "analysis": analysis,
         "version": "1.0.0",
-        "timestamp (UTC)": "2026-10-26 12:00:00",
+        "timestamp (UTC)": "2026-10-26T12:00:00",
         "commit": "abc123",
         "statistical maps in Main_OLS_Results": statistical_maps,
         "atlasreader output in output folder": atlasreader_output,
