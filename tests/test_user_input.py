@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 import neurovoxel.components.user_input as mod
+from neurovoxel.utils.load_parse import parse_query
 
 # Unit test for test_bids_root
 
@@ -642,6 +643,50 @@ def test_inference_choices_defaults(analysis_st: MagicMock) -> None:
         )
         for term in rhs
     ]
+
+
+@pytest.mark.parametrize(
+    "rhs_formula",
+    [
+        "age + subject",
+        "age + C(subject)",
+        "age + I(subject ** 2)",
+        "age * C(subject)",
+    ],
+)
+def test_inference_choices_excludes_formulaic_subject_terms(
+    analysis_st: MagicMock,
+    rhs_formula: str,
+) -> None:
+    """Exclude all Formulaic columns derived from subject from checkboxes."""
+    table = pd.DataFrame(
+        {
+            "age": [20, 30, 40],
+            "subject": [1, 2, 3],
+        }
+    )
+    _, rhs, subject_columns = parse_query(
+        f"T1w ~ {rhs_formula}",
+        ["T1w"],
+        table,
+    )
+    analysis_st.columns.return_value = [MagicMock() for _ in range(4)]
+    analysis_st.checkbox.side_effect = (
+        lambda label, **kwargs: kwargs["value"]  # pyright: ignore[reportUnknownLambdaType]  # noqa: ARG005
+    )
+
+    mod.render_inference_choices(rhs, subject_columns)
+
+    expected_terms = [term for term in rhs if term not in subject_columns]
+    assert analysis_st.session_state.analysis["inference_terms"] == {
+        term for term in expected_terms if term != "Intercept"
+    }
+    assert [call.args[0] for call in analysis_st.checkbox.call_args_list] == (
+        expected_terms
+    )
+    analysis_st.error.assert_called_once_with(
+        "'subject' is an invalid variable for analysis"
+    )
 
 
 @pytest.mark.parametrize(

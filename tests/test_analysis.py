@@ -73,6 +73,43 @@ def test_get_masker_builds_real_masker() -> None:
     np.testing.assert_array_equal(target_affine, np.eye(3) * 3.0)  # pyright: ignore[reportUnknownArgumentType]
 
 
+@pytest.mark.parametrize(
+    "rhs",
+    [
+        "age + subject",
+        "age + C(subject)",
+        "age + I(subject ** 2)",
+        "age * C(subject)",
+    ],
+)
+def test_drop_subject_terms_uses_formula_dependencies(rhs: str) -> None:
+    """Drop numeric, categorical, transformed, and interacting subject terms."""
+    table = pd.DataFrame(
+        {
+            "age": [20, 30, 40],
+            "subject": [1, 2, 3],
+        }
+    )
+    design_matrix = cast(
+        "pd.DataFrame",
+        mod.model_matrix(rhs, table),  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    )
+    formula_variables = cast(
+        "set[str]",
+        mod.Formula(f"image ~ {rhs}").rhs.required_variables,  # pyright: ignore[reportUnknownVariableType, reportAbstractUsage, reportUnknownMemberType, reportAttributeAccessIssue]
+    )
+
+    subject_columns = mod.columns_using_variable(design_matrix, "subject")
+    filtered_matrix = mod._drop_subject_terms(  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
+        design_matrix,
+        formula_variables,
+    )
+
+    assert subject_columns
+    assert set(filtered_matrix.columns) == {"Intercept", "age"}
+    assert set(filtered_matrix.columns).isdisjoint(subject_columns)
+
+
 ######################
 # Tests for run_query
 ######################

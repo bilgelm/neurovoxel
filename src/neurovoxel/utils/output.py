@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 VERSION = version("Neurovoxel")
-timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 packages = {dist.metadata["Name"]: dist.version for dist in distributions()}
 
 
@@ -61,6 +60,7 @@ def parameter_output(  # noqa: PLR0913
     | None,
 ]:
     """Return a dictionary of parameters for saving."""
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
     output = {
         "paths": paths,
         "analysis": analysis,
