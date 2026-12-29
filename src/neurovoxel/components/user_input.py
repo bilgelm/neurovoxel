@@ -327,21 +327,13 @@ def is_directory_empty(directory_path: Path) -> bool:
     return not any(directory_path.iterdir())
 
 
-def render_inference_choices(
-    rhs: Index,
-    subject_terms: set[str] | None = None,
-) -> None:
-    """Render inference choices, excluding subject terms from the choices."""
-    subject_terms = subject_terms or set()
-    if subject_terms:
-        st.error("'subject' is an invalid variable for analysis")
-
+def render_inference_choices(rhs: Index) -> None:
+    """Render inference choices for the validated query."""
     st.text("Select model terms for which to perform inference:")
     inference_terms: set[str] = set()
     num_var_cols = 4
     var_cols = st.columns(num_var_cols)
-    inference_candidates = [term for term in rhs if term not in subject_terms]
-    for i, indep_var in enumerate(inference_candidates):
+    for i, indep_var in enumerate(rhs):
         with var_cols[i % num_var_cols]:
             cbox = st.checkbox(
                 indep_var,

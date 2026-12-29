@@ -1,26 +1,43 @@
-"""Formulaic model-matrix helpers."""
+"""Validation helpers for model formulas."""
 
-from __future__ import annotations
+# pyright: reportMissingTypeStubs=false
 
-from typing import Any, cast
+from formulaic.errors import FormulaParsingError
+from formulaic.parser import DefaultFormulaParser
+from formulaic.parser.types import Token
+from formulaic.utils.code import (
+    sanitize_variable_names,  # pyright: ignore[reportUnknownVariableType]
+)
 
 
-def columns_using_variable(matrix: object, variable: str) -> set[str]:
-    """Return encoded columns for formula terms using a source variable."""
-    # Formulaic does not provide type stubs, so keep its dynamic API at this
-    # boundary and expose only the well-typed column-name result.
-    model_matrix = cast("Any", matrix)
-    model_spec: Any = model_matrix.model_spec
-    if model_spec is None:
-        msg = "Formulaic model matrix is missing its model specification."
-        raise ValueError(msg)
+class SubjectTermError(ValueError):
+    """Raised when a query uses the reserved subject identifier."""
 
-    term_slices: dict[Any, slice] = model_spec.term_slices
-    term_variables: dict[Any, set[str]] = model_spec.term_variables
-    matrix_columns: Any = model_matrix.columns
-    return {
-        str(column)
-        for term, term_slice in term_slices.items()
-        if variable in term_variables[term]
-        for column in matrix_columns[term_slice]
-    }
+    def __init__(self) -> None:
+        """Provide a message the app can display next to the query."""
+        super().__init__(
+            "'subject' is not allowed as a query term. "
+            "Please fix the query to proceed."
+        )
+
+
+def validate_query_subject(query: str) -> None:
+    """Reject explicit subject references before evaluating a formula."""
+    lhs, _, rhs = query.partition("~")
+    if lhs.strip() == "subject":
+        raise SubjectTermError
+
+    try:
+        tokens = DefaultFormulaParser().get_tokens(rhs)
+        for token in tokens:
+            normalized_token = token
+            if token.kind is Token.Kind.PYTHON:
+                # Normalize backtick-quoted names within Python transforms.
+                normalized_token = token.copy_with_attrs(
+                    token=sanitize_variable_names(token.token, {}, {})
+                )
+            if "subject" in normalized_token.required_variables:
+                raise SubjectTermError
+    except (FormulaParsingError, SyntaxError):
+        # Leave syntax errors to the regular formula parser.
+        return

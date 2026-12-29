@@ -23,6 +23,7 @@ from neurovoxel.components.user_input import (
     render_table_input,
     render_template_input,
 )
+from neurovoxel.utils.formula import SubjectTermError, validate_query_subject
 from neurovoxel.utils.load_parse import (
     load_bids,
     load_config,
@@ -71,17 +72,24 @@ def _handle_query() -> tuple[str | None, object | None]:
         value=st.session_state.get("analysis", {}).get("query"),
         key="query_input",
     )
-    lhs = rhs = None
-    if query:
-        st.session_state.analysis["query"] = query
-        if "entity_df" in st.session_state:
-            lhs, rhs, subject_columns = parse_query(
-                st.session_state.analysis["query"],
+    if not query:
+        return None, None
+
+    st.session_state.analysis["query"] = query
+    try:
+        if "entity_df" in st.session_state and "source_tbl" in st.session_state:
+            lhs, rhs = parse_query(
+                query,
                 st.session_state.entity_df["name"].tolist(),
                 st.session_state.source_tbl,
             )
-            render_inference_choices(rhs, subject_columns)
-    return lhs, rhs
+            render_inference_choices(rhs)
+            return lhs, rhs
+        validate_query_subject(query)
+    except SubjectTermError as error:
+        st.error(str(error))
+
+    return None, None
 
 
 def _save_ols_diagnostics(outpath: Path) -> None:

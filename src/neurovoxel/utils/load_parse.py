@@ -9,13 +9,14 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any, cast
 
 from neurovoxel.utils import SCHEMA
-from neurovoxel.utils.formula import columns_using_variable
+from neurovoxel.utils.formula import SubjectTermError, validate_query_subject
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pandas as pd
     from bids2table.pybids import BIDSFile, BIDSLayout
+    from formulaic import ModelSpec
 
 
 def load_config(config_file: Path) -> dict[str, Any]:
@@ -118,8 +119,9 @@ def parse_query(
     query: str,
     allowed_lhs_values: list[str],
     rhs_df: pd.DataFrame,
-) -> tuple[str, pd.Index, set[str]]:
+) -> tuple[str, pd.Index]:
     """Parse query to extract the left and right hand side."""
+    validate_query_subject(query)
     if "~" in query:
         lhs, rhs = query.split("~")
         lhs = lhs.strip()
@@ -132,14 +134,11 @@ def parse_query(
         )
 
         x_mat = model_matrix(rhs, rhs_df)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        subject_columns = columns_using_variable(
-            cast("object", x_mat), "subject"
-        )
-        return (
-            lhs,
-            x_mat.columns,  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            subject_columns,
-        )
+        spec = cast("ModelSpec", x_mat.model_spec)
+        # The dot operator can also include subject implicitly.
+        if "subject" in spec.required_variables:
+            raise SubjectTermError
+        return lhs, x_mat.columns  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
     msg = "Invalid formula syntax: formula should contain '~'"
     raise ValueError(msg)

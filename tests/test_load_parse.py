@@ -162,12 +162,32 @@ def tabular() -> pd.DataFrame:
 
 def test_parse_query(tabular: pd.DataFrame) -> None:
     """Test parsing a query."""
-    lhs, x_mat_columns, subject_columns = mod.parse_query(
+    lhs, x_mat_columns = mod.parse_query(
         "T1w ~ age", ["T1w", "FLAIR", "dwi"], tabular
     )
     assert lhs == "T1w"
     assert x_mat_columns.tolist() == ["Intercept", "age"]
-    assert subject_columns == set()
+
+
+@pytest.mark.parametrize(
+    "rhs", ["subject", "age:subject", "C(`subject`)", "age - subject", "."]
+)
+def test_parse_query_rejects_subject(tabular: pd.DataFrame, rhs: str) -> None:
+    """Reject direct, transformed, and implicit subject references."""
+    with pytest.raises(ValueError, match="'subject' is not allowed"):
+        mod.parse_query(f"T1w ~ {rhs}", ["T1w"], tabular)
+
+
+def test_parse_query_accepts_similar_variable_name(
+    tabular: pd.DataFrame,
+) -> None:
+    """Allow identifiers that merely contain the word subject."""
+    _, columns = mod.parse_query(
+        "T1w ~ subject_age",
+        ["T1w"],
+        tabular.rename(columns={"age": "subject_age"}),
+    )
+    assert columns.tolist() == ["Intercept", "subject_age"]
 
 
 def test_parse_query_invalid_rhs(tabular: pd.DataFrame) -> None:

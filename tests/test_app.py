@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, Mock, call, sentinel
 from zipfile import ZipFile
 
 import numpy as np
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -40,6 +41,47 @@ def test_app_runs() -> None:
         check=True,
         timeout=60,
     )
+
+
+def test_app_blocks_subject_query_until_corrected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Require a corrected query before analysis can start."""
+    monkeypatch.setattr(sys, "argv", [str(APP_SCRIPT)])
+    mask = tmp_path / "mask.nii.gz"
+    mask.touch()
+    table = tmp_path / "table.csv"
+    table.write_text(
+        "subject,session,age\n01,1,20\n02,1,30\n", encoding="utf-8"
+    )
+
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=30)
+    app.session_state["paths"] = {"mask": str(mask), "tabular": str(table)}
+    app.session_state["entity_df"] = pd.DataFrame({"name": ["image"]})
+    app.run()
+
+    invalid_query = "image ~ age + C(subject):age"
+    app.text_input(key="query_input").set_value(invalid_query).run()
+
+    assert not app.exception
+    assert app.text_input(key="query_input").value == invalid_query
+    assert [error.value for error in app.error] == [
+        "'subject' is not allowed as a query term. "
+        "Please fix the query to proceed."
+    ]
+    assert next(
+        b for b in app.button if b.label == "Run analysis"
+    ).proto.disabled
+    assert "age_viz_yes_no" not in {checkbox.key for checkbox in app.checkbox}
+
+    app.text_input(key="query_input").set_value("image ~ age").run()
+
+    assert not app.exception
+    assert not app.error
+    assert not next(
+        b for b in app.button if b.label == "Run analysis"
+    ).proto.disabled
+    assert app.checkbox(key="age_viz_yes_no").value is True
 
 
 def test_app_parses_streamlit_arguments(
@@ -260,7 +302,7 @@ def test_handle_query(
     state.source_tbl = sentinel.source_table
 
     mocked_parse_query: Mock = Mock(
-        return_value=("subject", sentinel.rhs, sentinel.subject_columns),
+        return_value=("subject", sentinel.rhs),
     )
     mocked_render: Mock = Mock()
 
@@ -283,10 +325,7 @@ def test_handle_query(
             ["subject", "session"],
             sentinel.source_table,
         )
-        mocked_render.assert_called_once_with(
-            sentinel.rhs,
-            sentinel.subject_columns,
-        )
+        mocked_render.assert_called_once_with(sentinel.rhs)
         assert result == ("subject", sentinel.rhs)
     else:
         mocked_parse_query.assert_not_called()
